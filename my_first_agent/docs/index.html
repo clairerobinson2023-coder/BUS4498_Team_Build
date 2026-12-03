@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="TripSync creates a budget-aware, reviewable travel plan." />
+    <title>TripSync | Travel planning agent</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="TripSync home">
+        <span class="brand-mark">TS</span>
+        <span>TripSync</span>
+      </a>
+      <div class="topbar-meta">
+        <span id="mode-badge" class="badge badge-demo">Demo mode</span>
+        <span class="owner-label">Travel planning with a human in control</span>
+      </div>
+    </header>
+
+    <main id="top" class="page-shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Trip planning, in one calm workspace</p>
+          <h1>Build a trip you can actually approve.</h1>
+          <p class="hero-copy">TripSync compares travel options, keeps estimated costs visible, remembers the latest plan, and pauses before a major change, a share, or a booking-like action.</p>
+        </div>
+        <div class="hero-note">
+          <span class="note-dot"></span>
+          <span>Nothing is booked or paid for by TripSync.</span>
+        </div>
+      </section>
+
+      <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
+
+      <section id="auth-panel" class="auth-panel" hidden>
+        <div><p class="eyebrow">Live Supabase mode</p><strong id="auth-state">Sign in with the team test traveler to save live records.</strong></div>
+        <form id="auth-form" class="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="username" required /></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" required /></label><button class="secondary-button" type="submit">Sign in</button></form>
+      </section>
+
+      <section class="stats" aria-label="TripSync safeguards">
+        <article class="stat-card"><span class="stat-label">External sources</span><strong>3</strong><span>saved before re-searching</span></article>
+        <article class="stat-card"><span class="stat-label">Human checkpoint</span><strong>Required</strong><span>before approval or sharing</span></article>
+        <article class="stat-card"><span class="stat-label">Budget view</span><strong id="budget-stat">$0</strong><span>estimated, not a guarantee</span></article>
+      </section>
+
+      <section class="workspace">
+        <article class="panel form-panel">
+          <div class="panel-heading">
+            <div><p class="eyebrow">Start a planning run</p><h2>Tell us about the trip</h2></div>
+            <button id="sample-button" class="text-button" type="button">Load sample</button>
+          </div>
+          <form id="trip-form">
+            <div class="field-grid">
+              <label>Destination<input name="destination" autocomplete="country-name" placeholder="e.g., Vancouver" required /></label>
+              <label>Departure city<input name="origin" placeholder="e.g., Seattle" required /></label>
+              <label>Start date<input name="startDate" type="date" required /></label>
+              <label>End date<input name="endDate" type="date" required /></label>
+              <label>Travelers<input name="travelers" type="number" min="1" max="12" value="2" required /></label>
+              <label>Total budget (USD)<input name="budget" type="number" min="1" step="1" placeholder="1800" required /></label>
+            </div>
+            <div class="field-grid">
+              <label>Transportation<select name="transport"><option>Flight</option><option>Train</option><option>Car</option><option>Public transit</option></select></label>
+              <label>Lodging<select name="lodging"><option>Central hotel</option><option>Budget hotel</option><option>Apartment</option><option>Hostel</option></select></label>
+            </div>
+            <label>Interests<input name="interests" placeholder="food, museums, neighborhoods, outdoors" required /></label>
+            <label>Constraints<textarea name="constraints" rows="3" placeholder="Dietary, accessibility, pace, or timing needs"></textarea></label>
+            <div class="form-footer">
+              <span class="form-hint">TripSync reads public travel data and saves a compact result for the next run.</span>
+              <button class="primary-button" type="submit">Create draft itinerary</button>
+            </div>
+          </form>
+        </article>
+
+        <article class="panel itinerary-panel">
+          <div class="panel-heading"><div><p class="eyebrow">Your workspace</p><h2>Draft itinerary</h2></div><span id="plan-status" class="status-pill">Waiting for trip</span></div>
+          <div id="itinerary-content" class="empty-state"><span class="empty-icon">✦</span><h3>Your plan will appear here</h3><p>Enter a trip request to compare options and see the evidence behind the draft.</p></div>
+          <div id="review-actions" class="review-actions" hidden>
+            <div><strong>Human checkpoint</strong><span>Review the draft before it becomes approved.</span></div>
+            <div class="button-row"><button id="changes-button" class="secondary-button" type="button">Request changes</button><button id="approve-button" class="primary-button" type="button">Approve draft</button></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="lower-grid">
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">Source trail</p><h2>What TripSync checked</h2></div></div>
+          <div id="source-list" class="source-list"><span class="muted">No sources checked yet.</span></div>
+          <button id="refresh-button" class="secondary-button full-width" type="button" disabled>Refresh saved options</button>
+        </article>
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">Memory</p><h2>What carries forward</h2></div><span class="memory-icon">↺</span></div>
+          <p id="memory-copy" class="memory-copy">No previous trip is saved in this browser yet.</p>
+          <div class="memory-list"><div><span class="memory-key">Within this run</span><span>Requirements, options, and review status.</span></div><div><span class="memory-key">Across sessions</span><span>Last saved trip, itinerary, and approval state.</span></div></div>
+          <button id="reset-button" class="text-button" type="button">Reset demo memory</button>
+        </article>
+      </section>
+
+      <footer class="footer"><span>TripSync Travel Planning Agent</span><span>Demo data only. Verify live prices before booking elsewhere.</span></footer>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
+    <script src="config.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

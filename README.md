@@ -26,3 +26,9 @@ The goal of the TripSync Travel Planning Agent is to reduce the time and effort 
 ### Who Is Better Off When This Works?
 
 Travelers are better off when the system works because they can spend less time manually researching and coordinating trip details while receiving a more organized, personalized, and budget-conscious travel plan.
+
+## Final build
+
+The working frontend is in `my_first_agent/docs/` and is deployed by `.github/workflows/pages.yml` when GitHub Pages is enabled with GitHub Actions. The Supabase runtime is represented by `supabase/migrations/20261203_tripsync_runtime.sql` and `supabase/functions/agent/index.ts`.
+
+The recurring Skill is `my_first_agent/agent/skills/refresh-travel-options/SKILL.md`. It reuses current option snapshots before calling SerpApi, Duffel test mode, Google Places API, or TripSync sample data. See `my_first_agent/HANDOFF.md` for the public test steps, five normal cases, and three edge cases.
