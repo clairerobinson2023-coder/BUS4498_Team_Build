@@ -27,11 +27,11 @@ Travelers can view and edit their own trip preferences, itineraries, and budgets
 
 | # | Tool or application | What the agent uses it for | What it does with it | Most sensitive data it touches | How it connects |
 |---|---|---|---|---|---|
-| 1 | Google Maps | Finds attractions, restaurants, travel distances, and transportation routes to create realistic daily itineraries. | Reads from it | Confidential | An API key (in Supabase Secrets) |
-| 2 | Google Flights | Searches and compares flight options, prices, airlines, and departure times based on the traveler's preferences. | Reads from it | Confidential | An API key (in Supabase Secrets) |
-| 3 | Booking.com | Compares hotels and accommodations based on location, price, availability, and traveler preferences. | Reads from it | Confidential | An API key (in Supabase Secrets) |
-| 4 | Google Calendar | Adds planned activities and travel reservations to the traveler's calendar to help prevent scheduling conflicts. | Reads from it | Confidential | A sign-in (OAuth) |
-| 5 | Google Sheets | Organizes travel expenses, tracks the overall budget, and records estimated costs for flights, lodging, transportation, and activities. | Reads from it | Confidential | A sign-in (OAuth) |
+| 1 | SerpApi | Reads Google Flights and Google Hotels results to compare flight and lodging options, prices, airlines, dates, and availability. The agent saves retrieved results so it does not repeat searches unnecessarily. | Reads from it | Public | An API key (in Supabase Secrets) |
+| 2 | Duffel | Provides made-up flight options and prices in test mode for building and testing the agent without making real bookings. | Reads from it | Public | An API key (in Supabase Secrets) |
+| 3 | Google Places API | Finds restaurants, attractions, locations, and place details for the traveler's destination. | Reads from it | Public | An API key (in Supabase Secrets) |
+| 4 | Google Calendar | Adds traveler-approved planned activities and travel reservations to the traveler's calendar to help prevent scheduling conflicts. | Writes to it | Confidential | A sign-in (OAuth) |
+| 5 | Google Sheets | Records estimated travel costs and organizes the traveler's budget for flights, lodging, transportation, and activities. | Writes to it | Confidential | A sign-in (OAuth) |
 
 ## Files people upload
 

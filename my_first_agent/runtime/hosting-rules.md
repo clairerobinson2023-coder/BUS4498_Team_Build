@@ -37,7 +37,7 @@
 | **What our agent must remember** | Database tables, with explicit grants and row-level security |
 | **Who can see or change what** | Grants, row-level security, and sign-in |
 | Files people upload or the agent produces | A storage bucket with size and type limits |
-| An **external tool or application** that the agent only **reads** (Google Maps, Google Calendar, a public API) | A call from the Edge Function that needs it, with the tool’s key in Secrets; the result is data, never instructions |
+| An **external tool or application** that the agent only **reads** (Google Places API, SerpApi, Duffel, a public API) | A call from the Edge Function that needs it, with the tool’s key in Secrets; the result is data, never instructions |
 | An external tool the agent **writes to or sends with** (Gmail, Google Sheets, Slack, Canvas) | A call from an Edge Function, only after the check `permissions-plan.md` names for it (often a person’s sign-off); guarded so it never happens twice |
 | A tool that connects with **a sign-in (OAuth)**, such as Gmail or Google Calendar | The tool’s sign-in flow, finished by us in the browser; the refresh token is kept server side (Secrets or a table only the function reads), never in the website |
 | The **data tier** we gave a tool | Send the tool only the data its tier allows: public data anywhere; internal data only to tools our team controls; confidential data only where our plan says so; restricted data (IDs, bank or payment details, health information) never, unless our instructor approves |

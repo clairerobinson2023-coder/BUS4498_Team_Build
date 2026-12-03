@@ -10,15 +10,21 @@ Written in plain words with the BUS 4498 Agent Builder Kit. Our AI assistant bui
 
 | # | Action |
 |---|---|
-| 1 | Things the agent can do without asking permission. - Research and compare flights, hotels, restaurants, and attractions. - Create personalized travel itineraries based on user preferences. - Calculate estimated travel expenses and identify scheduling conflicts. - Suggest alternative activities or accommodations. |
+| 1 | Research and compare flights. |
+| 2 | Research and compare hotels. |
+| 3 | Research and compare restaurants. |
+| 4 | Research and compare attractions. |
+| 5 | Create personalized travel itineraries based on user preferences. |
+| 6 | Calculate estimated travel expenses and identify scheduling conflicts. |
+| 7 | Suggest alternative activities or accommodations. |
 
 ## 2. May, with a limit
 
 | # | What | The limit | Kind | Who can change it |
 |---|---|---|---|---|
 | 1 | Update estimated travel costs | Up to 10 automatic price refreshes per day | Fixed: only the builders change it | Only the builders, by changing the code |
-| 2 | Adjust itinerary schedules | Only minor scheduling changes of 30 minutes or less | A switch a reviewer can flip in the app | A signed-in reviewer, in the app, with a reason |
-| 3 | Save travel recommendations | Maximum 20 recommendations per trip | A switch a reviewer can flip in the app | A signed-in reviewer, in the app, with a reason |
+| 2 | Adjust itinerary schedules | Only minor scheduling changes of 30 minutes or less | A number a reviewer can change | A signed-in reviewer, in the app, with a reason |
+| 3 | Save travel recommendations | Maximum 20 recommendations per trip | A number a reviewer can change | A signed-in reviewer, in the app, with a reason |
 
 ## 3. Ask first (hold for a person)
 
