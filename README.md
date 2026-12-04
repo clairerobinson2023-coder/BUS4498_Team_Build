@@ -32,3 +32,5 @@ Travelers are better off when the system works because they can spend less time 
 The working frontend is in `my_first_agent/docs/` and is deployed by `.github/workflows/pages.yml` when GitHub Pages is enabled with GitHub Actions. The Supabase runtime is represented by `supabase/migrations/20261203_tripsync_runtime.sql` and `supabase/functions/agent/index.ts`.
 
 The recurring Skill is `my_first_agent/agent/skills/refresh-travel-options/SKILL.md`. It reuses current option snapshots before calling SerpApi, Duffel test mode, Google Places API, or TripSync sample data. See `my_first_agent/HANDOFF.md` for the public test steps, five normal cases, and three edge cases.
+
+The product-brief interaction layer is `my_first_agent/docs/brief-app.js`. It adds the traveler dashboard, five category cards, freshness and daily-limit messaging, comparable option cards with source evidence, shortlist actions, dry-run previews, pause/resume controls, delete confirmation, and responsive accessibility-focused behavior. Sample and test results stay visibly labeled when provider credentials are not configured.

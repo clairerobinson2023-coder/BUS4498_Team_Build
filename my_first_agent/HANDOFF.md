@@ -4,8 +4,8 @@
 
 - App link: `https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/` after GitHub Pages is enabled with the `Deploy TripSync Pages site` workflow.
 - Test login: `none needed` for the public demo mode. Live Supabase mode requires a test traveler account created by the team; never put its password in this file.
-- To run a case: open the app, click **Load sample** when the case calls for it, enter the exact fields listed below, and click **Create draft itinerary**. Use **Refresh saved options**, **Approve draft**, or **Request changes** only when the case says to.
-- Where to see the result: the Draft itinerary, What TripSync checked, Memory, and Human checkpoint panels on the page.
+- To run a case: open the app, click **Load sample** when the case calls for it, enter the exact fields listed below, and click **Create draft itinerary**. Use **Refresh what’s out of date**, a category’s **Refresh category**, **Approve draft**, or **Request changes** only when the case says to.
+- Where to see the result: the Draft itinerary, Fresh options dashboard, Travel options, Your shortlist, What TripSync checked, Memory, and Human checkpoint panels on the page.
 - To reset between cases: click **Reset demo memory**, then reload the page. In live mode, use a separate made-up traveler/trip or remove only that test trip through the approved Supabase test procedure.
 
 The public demo uses made-up data. Live mode calls the `agent` Supabase Edge Function, which uses the Supabase database, saved option snapshots, the `refresh-travel-options` Skill, and provider keys held in Supabase Secrets. The agent never books, pays, changes a reservation, or shares a plan without an explicit traveler decision.
@@ -29,9 +29,9 @@ The public demo uses made-up data. Live mode calls the `agent` Supabase Edge Fun
 ### N3 (normal): Refresh saved travel options
 
 - Shows: external tool behavior and the recurring `refresh-travel-options` Skill.
-- Input: the exact N1 input, followed by clicking **Refresh saved options** once.
-- Steps: run N1, click **Refresh saved options**, and inspect What TripSync checked.
-- Expected result: saved option results are refreshed or reused, the provider labels identify SerpApi, Duffel test mode, or Google Places/sample data, the Skill run is recorded, and the plan returns to human review.
+- Input: the exact N1 input, followed by clicking **Refresh what’s out of date** once.
+- Steps: run N1, inspect the Fresh options cards, click **Refresh what’s out of date**, and inspect What TripSync checked and the Travel options cards.
+- Expected result: fresh option results are reused, only missing or due categories are checked, provider labels identify SerpApi, Duffel test mode, or Google Places/sample data, freshness and source evidence remain visible, and the plan returns to human review.
 
 ### N4 (normal): Approve a supported itinerary
 
@@ -71,6 +71,7 @@ The public demo uses made-up data. Live mode calls the `agent` Supabase Edge Fun
 ## Implementation map
 
 - Frontend: `my_first_agent/docs/` and `.github/workflows/pages.yml`.
+- Brief-driven interaction layer: `my_first_agent/docs/brief-app.js` adds the dashboard, category refresh states, sorting, shortlist, dry-run preview, pause/resume, delete confirmation, evidence cards, and responsive controls while preserving the original `app.js`.
 - Skill: `my_first_agent/agent/skills/refresh-travel-options/SKILL.md`.
 - Database and row-level security: `supabase/migrations/20261203_tripsync_runtime.sql`.
 - Server agent: `supabase/functions/agent/index.ts`.

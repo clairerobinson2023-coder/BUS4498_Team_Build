@@ -40,8 +40,8 @@
       </section>
 
       <section class="stats" aria-label="TripSync safeguards">
-        <article class="stat-card"><span class="stat-label">External sources</span><strong>3</strong><span>saved before re-searching</span></article>
-        <article class="stat-card"><span class="stat-label">Human checkpoint</span><strong>Required</strong><span>before approval or sharing</span></article>
+        <article class="stat-card"><span class="stat-label">Refreshes today</span><strong id="refresh-stat">0 of 10</strong><span>only stale or missing categories are checked</span></article>
+        <article class="stat-card"><span class="stat-label">Saved shortlist</span><strong id="shortlist-stat">0</strong><span>recommendations, never bookings</span></article>
         <article class="stat-card"><span class="stat-label">Budget view</span><strong id="budget-stat">$0</strong><span>estimated, not a guarantee</span></article>
       </section>
 
@@ -66,8 +66,9 @@
             </div>
             <label>Interests<input name="interests" placeholder="food, museums, neighborhoods, outdoors" required /></label>
             <label>Constraints<textarea name="constraints" rows="3" placeholder="Dietary, accessibility, pace, or timing needs"></textarea></label>
+            <label class="check-row"><input name="dryRun" type="checkbox" /> <span><strong>Preview only (dry run)</strong><small>Show what TripSync would check without saving anything.</small></span></label>
             <div class="form-footer">
-              <span class="form-hint">TripSync reads public travel data and saves a compact result for the next run.</span>
+              <span class="form-hint">Sample data is labeled. Provider credentials and payment data are never requested.</span>
               <button class="primary-button" type="submit">Create draft itinerary</button>
             </div>
           </form>
@@ -83,16 +84,36 @@
         </article>
       </section>
 
+      <section id="dashboard-section" class="panel dashboard-section" aria-labelledby="dashboard-heading" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">Your trip at a glance</p><h2 id="dashboard-heading">Fresh options</h2></div><span id="pause-state" class="status-pill">Active</span></div>
+        <div id="trip-overview" class="trip-overview"></div>
+        <div class="dashboard-actions"><button id="refresh-button" class="primary-button" type="button">Refresh what’s out of date</button><span id="refresh-summary" class="small-note"></span></div>
+        <div id="category-grid" class="category-grid"></div>
+      </section>
+
+      <section id="results-panel" class="panel results-panel" aria-labelledby="results-heading" hidden>
+        <div class="panel-heading results-heading"><div><p class="eyebrow">Compare and shortlist</p><h2 id="results-heading">Travel options</h2><p class="section-copy">Save an option for planning or open its source. Saving is not a booking.</p></div><div class="control-row"><label>Category<select id="category-filter"><option value="all">All categories</option><option value="flight">Flights</option><option value="lodging">Stays</option><option value="transportation">Getting around</option><option value="restaurant">Food</option><option value="attraction">Things to do</option></select></label><label>Sort by<select id="sort-select"><option value="fit">Best fit</option><option value="price">Lowest estimated cost</option><option value="recent">Most recently retrieved</option></select></label></div></div>
+        <div id="options-grid" class="options-grid"></div>
+        <div id="results-empty" class="empty-inline" hidden>No options match this filter yet. Try refreshing the category.</div>
+      </section>
+
+      <section class="panel shortlist-panel" aria-labelledby="shortlist-heading">
+        <div class="panel-heading"><div><p class="eyebrow">Saved choices</p><h2 id="shortlist-heading">Your shortlist</h2></div><span id="shortlist-count" class="count-badge">0</span></div>
+        <div id="shortlist-list" class="shortlist-list"><span class="muted">Save an option to compare it here.</span></div>
+      </section>
+
       <section class="lower-grid">
         <article class="panel">
           <div class="panel-heading"><div><p class="eyebrow">Source trail</p><h2>What TripSync checked</h2></div></div>
           <div id="source-list" class="source-list"><span class="muted">No sources checked yet.</span></div>
-          <button id="refresh-button" class="secondary-button full-width" type="button" disabled>Refresh saved options</button>
+          <button id="legacy-refresh-button" class="secondary-button full-width" type="button" disabled hidden>Refresh saved options</button>
         </article>
         <article class="panel">
           <div class="panel-heading"><div><p class="eyebrow">Memory</p><h2>What carries forward</h2></div><span class="memory-icon">↺</span></div>
           <p id="memory-copy" class="memory-copy">No previous trip is saved in this browser yet.</p>
-          <div class="memory-list"><div><span class="memory-key">Within this run</span><span>Requirements, options, and review status.</span></div><div><span class="memory-key">Across sessions</span><span>Last saved trip, itinerary, and approval state.</span></div></div>
+          <div class="settings-actions"><button id="pause-button" class="secondary-button" type="button" disabled>Pause trip</button><button id="delete-button" class="text-button danger-button" type="button" disabled>Delete trip</button></div>
+          <p class="privacy-note"><strong>Privacy note</strong> TripSync stores only trip-planning details. No payment data, card data, provider passwords, or unnecessary traveler information is requested or sent.</p>
+          <div class="memory-list"><div><span class="memory-key">Within this run</span><span>Requirements, options, freshness, shortlist, and review status.</span></div><div><span class="memory-key">Across sessions</span><span>Last saved trip and its review state in this browser.</span></div></div>
           <button id="reset-button" class="text-button" type="button">Reset demo memory</button>
         </article>
       </section>
@@ -102,5 +123,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
     <script src="config.js"></script>
     <script src="app.js"></script>
+    <script src="brief-app.js"></script>
   </body>
 </html>

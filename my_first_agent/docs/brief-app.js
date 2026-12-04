@@ -1,0 +1,257 @@
+(function () {
+  "use strict";
+
+  const config = window.TRIPSYNC_CONFIG || {};
+  const storageKey = "tripsync-demo-memory-v1";
+  const categories = [
+    ["flight", "Flights", "✈"],
+    ["lodging", "Stays", "⌂"],
+    ["transportation", "Getting around", "↗"],
+    ["restaurant", "Food", "◌"],
+    ["attraction", "Things to do", "✦"],
+  ];
+  const categoryNames = Object.fromEntries(categories.map(([key, label]) => [key, label]));
+  const $ = (selector) => document.querySelector(selector);
+
+  function readState() {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(storageKey) || "null");
+      return saved && typeof saved === "object" ? saved : { status: "waiting", refreshCount: 0, shortlist: [], dismissed: [], activity: [], paused: false };
+    } catch (_) {
+      return { status: "waiting", refreshCount: 0, shortlist: [], dismissed: [], activity: [], paused: false };
+    }
+  }
+
+  const state = readState();
+  state.shortlist = Array.isArray(state.shortlist) ? state.shortlist : [];
+  state.dismissed = Array.isArray(state.dismissed) ? state.dismissed : [];
+  state.activity = Array.isArray(state.activity) ? state.activity : [];
+  state.options = (state.options || []).map(normaliseOption);
+  let preview = null;
+  let supabaseClient = null;
+  let session = null;
+
+  function save() { window.localStorage.setItem(storageKey, JSON.stringify(state)); }
+  function setText(selector, value) { const node = $(selector); if (node) node.textContent = String(value == null ? "" : value); }
+  function alertUser(message) { const node = $("#alert"); if (!node) return; node.textContent = message || ""; node.hidden = !message; }
+  function money(value) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(value || 0)); }
+  function dateTime(value) { return value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Not available"; }
+  function dateOnly(value) { return value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Not set"; }
+  function safeUrl(value) { try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : ""; } catch (_) { return ""; } }
+  function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; }
+  function button(label, className, handler) { const node = el("button", className, label); node.type = "button"; node.addEventListener("click", handler); return node; }
+
+  function normaliseCategory(value) {
+    const lower = String(value || "").toLowerCase();
+    if (lower === "activity" || lower === "activities") return "attraction";
+    if (lower === "hotel" || lower === "stay") return "lodging";
+    return categories.some(([key]) => key === lower) ? lower : "attraction";
+  }
+
+  function normaliseOption(option) {
+    const retrieved = option.retrieved_at || option.retrievedAt || new Date().toISOString();
+    const expiry = option.expires_at || option.expiresAt || new Date(new Date(retrieved).getTime() + 6 * 60 * 60 * 1000).toISOString();
+    const provider = option.provider || "sample_data";
+    return {
+      id: option.id || [provider, option.external_id || option.externalId || option.name].join(":"),
+      provider,
+      category: normaliseCategory(option.category),
+      externalId: option.external_id || option.externalId || option.name || "sample-option",
+      name: option.name || option.title || "TripSync option",
+      price: Number(option.estimated_price ?? option.price ?? 0),
+      currency: option.currency || "USD",
+      sourceUrl: option.source_url || option.sourceUrl || "",
+      retrievedAt: retrieved,
+      expiresAt: expiry,
+      availability: option.availability_note || option.availability || "Availability was not supplied by the source.",
+      detail: option.detail || option.description || "A compact result for traveler review.",
+      fit: option.fit || "Fits the request; compare the tradeoffs before saving.",
+      fitScore: Number(option.fitScore || option.fit_score || 75),
+      sample: Boolean(option.payload?.sample_fallback || option.sample || provider === "sample_data" || provider === "google_places"),
+      testMode: Boolean(option.payload?.test_mode || provider === "duffel_test"),
+    };
+  }
+
+  function sampleOptions(trip, refreshedAt = new Date().toISOString()) {
+    const expiry = new Date(new Date(refreshedAt).getTime() + 6 * 60 * 60 * 1000).toISOString();
+    const budget = Number(trip.budget || 1800);
+    const make = (provider, category, externalId, name, price, detail, fit, availability, sourceUrl) => normaliseOption({ provider, category, external_id: externalId, name, estimated_price: Math.round(price), detail, fit, availability_note: availability, source_url: sourceUrl, retrieved_at: refreshedAt, expires_at: expiry, payload: { sample_fallback: provider !== "duffel_test", test_mode: provider === "duffel_test" } });
+    return [
+      make("duffel_test", "flight", "duffel-test-northstar", "Northstar Air test flight", Math.min(budget * 0.28, 520), "Made-up flight data for safe building and testing.", "Lowest travel-time tradeoff in the sample set.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode"),
+      make("serpapi", "lodging", "serpapi-sample-harbor", "Harbor District Hotel", Math.min(budget * 0.34, 610), "Saved Google Hotels comparison result.", "Central location supports food and museum interests.", "Saved estimate; verify live availability before purchase.", "https://serpapi.com/"),
+      make("sample_data", "transportation", "sample-city-pass", "City transit pass", Math.min(budget * 0.05, 90), "TripSync sample estimate for local transportation.", "Flexible and lower-cost than repeated rides.", "Sample estimate; route coverage needs confirmation.", ""),
+      make("google_places", "restaurant", "places-sample-food-hall", "Neighborhood food hall", 70, "Public place data shaped into a planning suggestion.", "Good match for the food interest.", "Place data is public; menu price and availability are unknown.", "https://developers.google.com/maps/documentation/places/web-service"),
+      make("google_places", "attraction", "places-museum-waterfront", "Museum and waterfront afternoon", 42, "Public place data; timing remains an estimate.", "Matches museums and neighborhoods.", "Admission should be verified at the source.", "https://developers.google.com/maps/documentation/places/web-service"),
+      make("google_places", "attraction", "places-sample-market", "Waterfront market stroll", 0, "Public place data for a low-cost flexible block.", "Keeps one afternoon open and works with a relaxed pace.", "Opening hours and events were not supplied.", "https://developers.google.com/maps/documentation/places/web-service"),
+    ];
+  }
+
+  function formTrip() {
+    const data = Object.fromEntries(new FormData($("#trip-form")).entries());
+    data.dryRun = Boolean($("#trip-form").elements.dryRun?.checked);
+    return data;
+  }
+
+  function validate(trip) {
+    const errors = [];
+    if (!trip.destination || !trip.origin) errors.push("Add a destination and departure city.");
+    if (!trip.startDate || !trip.endDate) errors.push("Add both travel dates.");
+    if (trip.startDate && trip.endDate && trip.endDate < trip.startDate) errors.push("The end date must be on or after the start date.");
+    if (!Number(trip.travelers) || Number(trip.travelers) < 1 || Number(trip.travelers) > 12) errors.push("Travelers must be between 1 and 12.");
+    if (!Number(trip.budget) || Number(trip.budget) <= 0) errors.push("Enter a positive total budget.");
+    if (!trip.interests) errors.push("Add at least one interest so the plan can be personalized.");
+    return errors;
+  }
+
+  function freshness(option) {
+    if (!option.expiresAt || new Date(option.expiresAt) <= new Date()) return { label: "Refresh due", className: "freshness-due" };
+    if (option.sample || option.testMode) return { label: option.testMode ? "Test data" : "Sample data", className: "freshness-sample" };
+    return { label: "Fresh", className: "freshness-fresh" };
+  }
+
+  function current() { return preview || state; }
+  function optionsFor(category, source = current().options || []) { return source.filter((option) => option.category === category && !current().dismissed?.includes(option.id)); }
+  function staleCategories(source = current().options || []) { return categories.map(([key]) => key).filter((key) => !optionsFor(key, source).some((option) => freshness(option).label !== "Refresh due")); }
+  function selectOptions(source = current().options || []) { const wanted = ["flight", "lodging", "transportation", "restaurant", "attraction"]; return wanted.map((key) => optionsFor(key, source)[0]).filter(Boolean); }
+
+  function buildDraft(trip, options, judgment = "The fixed rules held this draft for traveler review.") {
+    const selected = selectOptions(options);
+    const total = selected.reduce((sum, option) => sum + option.price, 0);
+    const activities = options.filter((option) => option.category === "attraction");
+    return {
+      total,
+      overBudget: total > Number(trip.budget),
+      judgment,
+      rows: [
+        { day: "Day 1", title: "Arrive and settle in", detail: `${trip.transport || "Travel"} arrival, ${trip.lodging || "lodging"}, and a flexible evening.` },
+        { day: "Day 2", title: activities[0]?.name || "Traveler-selected activity", detail: activities[0]?.availability || "Timing requires traveler review." },
+        { day: "Day 3", title: activities[1]?.name || "Open exploration block", detail: activities[1]?.availability || "No supported option was available." },
+      ],
+    };
+  }
+
+  function addActivity(text, detail = "") {
+    const entry = { at: new Date().toISOString(), text, detail };
+    state.activity = [entry, ...(state.activity || [])].slice(0, 12);
+  }
+
+  async function livePlan(trip, dryRun, categoryList) {
+    if (!config.publishableKey || !config.supabaseUrl || !session) return null;
+    const endpoint = config.supabaseUrl.replace(/\/$/, "") + "/functions/v1/" + (config.agentFunction || "agent");
+    const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json", apikey: config.publishableKey, Authorization: "Bearer " + session.access_token }, body: JSON.stringify({ action: "plan", trip, categories: categoryList, dry_run: dryRun }) });
+    if (!response.ok) throw new Error("The live planning function returned " + response.status + ".");
+    return response.json();
+  }
+
+  function planFromResponse(trip, response, dryRun) {
+    const now = new Date().toISOString();
+    const options = (response?.options || []).map((option) => normaliseOption({ ...option, retrieved_at: option.retrieved_at || now }));
+    const finalOptions = options.length ? options : sampleOptions(trip, now);
+    return { trip, options: finalOptions, draft: response?.itinerary || buildDraft(trip, finalOptions, response?.usage?.model ? `Reviewed with ${response.usage.model}; evidence remains for traveler review.` : undefined), status: response?.status || "held", refreshCount: 1, paused: false, lastRunAt: now, dryRun: Boolean(dryRun), tripId: response?.trip_id || null, dismissed: [], shortlist: [], activity: [{ at: now, text: dryRun ? "Previewed a proposed research set" : "Created a draft itinerary", detail: "refresh-travel-options Skill checked saved results first; unconfigured providers use labeled sample data." }] };
+  }
+
+  async function createPlan(trip) {
+    const errors = validate(trip);
+    if (errors.length) { alertUser(errors.join(" ")); return; }
+    alertUser(trip.dryRun ? "Preparing a dry-run preview. Nothing will be saved." : "Checking saved results and preparing a compact research set…");
+    const categoryList = categories.map(([key]) => key);
+    try {
+      const response = await livePlan(trip, trip.dryRun, categoryList);
+      const next = planFromResponse(trip, response, trip.dryRun);
+      if (trip.dryRun) preview = next;
+      else { Object.assign(state, next); save(); }
+      alertUser(trip.dryRun ? "Dry-run preview ready. No trip, option, or decision was saved." : "Draft ready. Review estimates and evidence before approving.");
+      render();
+    } catch (error) {
+      const now = new Date().toISOString();
+      const options = sampleOptions(trip, now);
+      const next = { trip, options, draft: buildDraft(trip, options), status: "held", refreshCount: 1, paused: false, lastRunAt: now, dryRun: Boolean(trip.dryRun), tripId: null, dismissed: [], shortlist: [], activity: [{ at: now, text: trip.dryRun ? "Previewed labeled sample data" : "Created a sample-data draft", detail: "refresh-travel-options Skill ran; no configured provider was called and nothing was presented as live availability." }] };
+      if (trip.dryRun) preview = next; else { Object.assign(state, next); save(); }
+      alertUser(`${error.message || "Live providers are unavailable."} Showing clearly labeled TripSync sample data.`);
+      render();
+    }
+  }
+
+  function refreshCategories(requested = staleCategories()) {
+    const data = current();
+    if (data.paused) { alertUser("Refresh held because this trip is paused. Resume the trip when you want to check again."); return; }
+    if (!requested.length) { alertUser("Everything is fresh. TripSync reused the saved results and made no provider calls."); return; }
+    if (Number(data.refreshCount || 0) >= 10) { alertUser("Refresh held: this trip has used all 10 automatic price refreshes allowed today."); return; }
+    const refreshedAt = new Date().toISOString();
+    const newOptions = sampleOptions(data.trip, refreshedAt);
+    const retained = (data.options || []).filter((option) => !requested.includes(option.category));
+    const updated = { ...data, options: [...retained, ...newOptions.filter((option) => requested.includes(option.category))], refreshCount: Number(data.refreshCount || 0) + 1, lastRunAt: refreshedAt, status: "held", activity: [{ at: refreshedAt, text: `Checked ${requested.map((key) => categoryNames[key]).join(", ")}`, detail: "refresh-travel-options Skill reused fresh categories; refreshed results are labeled sample or test data." }, ...(data.activity || [])].slice(0, 12) };
+    updated.draft = buildDraft(updated.trip, updated.options);
+    if (preview) preview = updated; else { Object.assign(state, updated); save(); }
+    alertUser(`Checked ${requested.length} ${requested.length === 1 ? "category" : "categories"}; fresh results were reused.`);
+    render();
+  }
+
+  function renderOverview(data) {
+    const node = $("#trip-overview"); if (!node) return; while (node.firstChild) node.removeChild(node.firstChild);
+    [["Route", `${data.trip.origin} → ${data.trip.destination}`], ["Dates", `${dateOnly(data.trip.startDate)} – ${dateOnly(data.trip.endDate)}`], ["Travelers", `${data.trip.travelers}`], ["Budget", money(data.trip.budget)]].forEach(([label, value]) => { const item = el("div", "overview-item"); item.append(el("span", "overview-label", label), el("strong", "", value)); node.append(item); });
+  }
+
+  function renderCategories(data) {
+    const grid = $("#category-grid"); if (!grid) return; while (grid.firstChild) grid.removeChild(grid.firstChild);
+    categories.forEach(([key, label, icon]) => {
+      const list = optionsFor(key, data.options); const fresh = list.filter((option) => freshness(option).label !== "Refresh due"); const last = list.slice().sort((a, b) => new Date(b.retrievedAt) - new Date(a.retrievedAt))[0];
+      const card = el("article", "category-card"); card.append(el("div", "category-icon", icon)); const content = el("div", "category-content"); content.append(el("h3", "", label));
+      const stateLabel = list.length === 0 ? "Missing" : fresh.length ? (fresh[0].sample || fresh[0].testMode ? "Sample data" : "Fresh") : "Refresh due";
+      const stateNode = el("span", "freshness-badge " + (stateLabel === "Fresh" ? "freshness-fresh" : stateLabel === "Refresh due" ? "freshness-due" : "freshness-sample"), stateLabel); content.append(stateNode, el("p", "category-meta", `${list.length} saved option${list.length === 1 ? "" : "s"} · ${last ? "checked " + dateTime(last.retrievedAt) : "not checked yet"}`));
+      const actions = el("div", "category-actions"); actions.append(button("View options", "text-button", () => { $("#category-filter").value = key; $("#results-panel").scrollIntoView({ behavior: "smooth", block: "start" }); renderOptions(data); })); actions.append(button(stateLabel === "Refresh due" || !list.length ? "Refresh category" : "Refresh anyway", "text-button", () => refreshCategories([key]))); card.append(content, actions); grid.append(card);
+    });
+  }
+
+  function renderOptions(data) {
+    const grid = $("#options-grid"); const empty = $("#results-empty"); if (!grid || !empty) return; while (grid.firstChild) grid.removeChild(grid.firstChild);
+    const filter = $("#category-filter")?.value || "all"; const sort = $("#sort-select")?.value || "fit";
+    let options = (data.options || []).filter((option) => filter === "all" || option.category === filter).filter((option) => !(data.dismissed || []).includes(option.id));
+    if (sort === "price") options.sort((a, b) => a.price - b.price); else if (sort === "recent") options.sort((a, b) => new Date(b.retrievedAt) - new Date(a.retrievedAt)); else options.sort((a, b) => b.fitScore - a.fitScore);
+    empty.hidden = Boolean(options.length); if (!options.length) return;
+    options.forEach((option) => {
+      const card = el("article", "option-card"); const top = el("div", "option-top"); top.append(el("span", "option-category", categoryNames[option.category]), el("span", "freshness-badge " + freshness(option).className, freshness(option).label)); card.append(top, el("h3", "", option.name));
+      const price = el("strong", "option-price", option.price ? `${money(option.price)} estimated` : "Price not supplied"); card.append(price, el("p", "option-fit", option.fit));
+      const evidence = el("dl", "option-evidence"); [["Source", option.provider === "duffel_test" ? "Duffel test mode" : option.provider === "sample_data" ? "TripSync sample data" : option.provider], ["Source ID", option.externalId || "Unavailable"], ["Retrieved", dateTime(option.retrievedAt)], ["Expires", dateTime(option.expiresAt)], ["Availability", option.availability]].forEach(([term, value]) => { evidence.append(el("dt", "", term), el("dd", "", value)); }); card.append(evidence, el("p", "option-detail", option.detail));
+      const links = el("div", "option-links"); const url = safeUrl(option.sourceUrl); if (url) { const link = el("a", "text-button", "View source"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; links.append(link); } else links.append(el("span", "muted", "Source link unavailable"));
+      const saved = (data.shortlist || []).includes(option.id); links.append(button(saved ? "Saved to shortlist" : "Save to shortlist", saved ? "secondary-button is-saved" : "secondary-button", () => toggleShortlist(option.id))); links.append(button("Remove", "text-button", () => dismiss(option.id))); card.append(links); grid.append(card);
+    });
+  }
+
+  function toggleShortlist(id) { const target = current(); target.shortlist = target.shortlist || []; target.shortlist = target.shortlist.includes(id) ? target.shortlist.filter((item) => item !== id) : [...target.shortlist, id].slice(0, 20); if (!preview) save(); render(); }
+  function dismiss(id) { const target = current(); target.dismissed = [...(target.dismissed || []), id]; target.shortlist = (target.shortlist || []).filter((item) => item !== id); if (!preview) save(); render(); }
+
+  function renderShortlist(data) {
+    const list = $("#shortlist-list"); if (!list) return; while (list.firstChild) list.removeChild(list.firstChild); const chosen = (data.options || []).filter((option) => (data.shortlist || []).includes(option.id)); setText("#shortlist-count", chosen.length); setText("#shortlist-stat", chosen.length); if (!chosen.length) { list.append(el("span", "muted", "Save an option to compare it here.")); return; } chosen.forEach((option) => { const row = el("div", "shortlist-row"); row.append(el("strong", "", option.name), el("span", "", `${money(option.price)} · ${categoryNames[option.category]}`), button("Remove", "text-button", () => toggleShortlist(option.id))); list.append(row); }); }
+
+  function renderActivity(data) {
+    const list = $("#source-list"); if (!list) return; while (list.firstChild) list.removeChild(list.firstChild); const entries = data.activity || []; if (!entries.length) { list.append(el("span", "muted", "No sources checked yet.")); return; } entries.forEach((entry) => { const row = el("div", "source-row"); row.append(el("strong", "", entry.text), el("span", "", `${dateTime(entry.at)}${entry.detail ? " · " + entry.detail : ""}`)); list.append(row); }); }
+
+  function renderItinerary(data, hasPlan) {
+    const node = $("#itinerary-content"); if (!node) return; while (node.firstChild) node.removeChild(node.firstChild); if (!hasPlan) { node.append(el("span", "empty-icon", "✦"), el("h3", "", "Your plan will appear here"), el("p", "", "Enter a trip request to compare options and see the evidence behind the draft.")); return; }
+    const draft = data.draft; const card = el("div", "itinerary-card"); const summary = el("div", "trip-summary"); [["Route", `${data.trip.origin} to ${data.trip.destination}`], ["Dates", `${dateOnly(data.trip.startDate)} to ${dateOnly(data.trip.endDate)}`], ["Estimate", money(draft.total)], ["Budget", money(data.trip.budget)]].forEach(([label, value]) => { const item = el("div"); item.append(el("span", "", label), el("strong", "", value)); summary.append(item); }); card.append(summary); (draft.rows || []).forEach((row) => { const day = el("div", "day-row"); day.append(el("span", "day-label", row.day)); const content = el("div"); content.append(el("strong", "", row.title), el("p", "", row.detail)); day.append(content); card.append(day); }); if (draft.judgment) card.append(el("p", "judgment", draft.judgment)); if (draft.overBudget) card.append(el("p", "alert", "This draft is above the stated budget and is held for traveler approval.")); node.append(card); }
+
+  function render() {
+    const data = current(); const hasPlan = Boolean(data.trip && data.draft); const mode = $("#mode-badge"); if (mode) { mode.textContent = data.dryRun ? "Dry-run preview" : config.publishableKey ? "Connected mode" : "Demo mode"; mode.className = "badge " + (data.dryRun ? "badge-preview" : config.publishableKey ? "badge-live" : "badge-demo"); }
+    setText("#refresh-stat", `${Math.min(Number(data.refreshCount || 0), 10)} of 10`); setText("#budget-stat", hasPlan ? money(data.draft.total) : "$0"); setText("#memory-copy", hasPlan ? `${data.dryRun ? "Previewed" : "Loaded"} the trip ${data.trip.origin} to ${data.trip.destination} on ${dateTime(data.lastRunAt)}.` : "No previous trip is saved in this browser yet.");
+    const status = $("#plan-status"); if (status) { const label = !hasPlan ? "Waiting for trip" : data.paused ? "Paused" : data.dryRun ? "Preview only" : ({ held: "Needs review", approved: "Approved", changes_requested: "Changes requested" }[data.status] || data.status); status.textContent = label; status.className = "status-pill " + (data.paused ? "status-paused" : data.status === "approved" ? "status-approved" : data.status === "changes_requested" ? "status-changes" : data.dryRun ? "status-preview" : hasPlan ? "status-held" : ""); }
+    $("#dashboard-section").hidden = !hasPlan; $("#results-panel").hidden = !hasPlan; $("#pause-button").disabled = !hasPlan || Boolean(data.dryRun); $("#delete-button").disabled = !hasPlan || Boolean(data.dryRun); if ($("#pause-button")) $("#pause-button").textContent = data.paused ? "Resume trip" : "Pause trip"; const pauseState = $("#pause-state"); if (pauseState) { pauseState.textContent = data.paused ? "Paused" : "Active"; pauseState.className = "status-pill " + (data.paused ? "status-paused" : "status-approved"); }
+    if (hasPlan) { renderOverview(data); renderCategories(data); renderOptions(data); renderShortlist(data); renderActivity(data); setText("#refresh-summary", data.paused ? "Held while paused" : `${staleCategories(data.options).length} categor${staleCategories(data.options).length === 1 ? "y is" : "ies are"} missing or due`); } else { setText("#refresh-summary", ""); renderActivity(data); renderShortlist(data); }
+    renderItinerary(data, hasPlan); $("#review-actions").hidden = !hasPlan || Boolean(data.dryRun) || data.status === "approved"; const reviewCopy = $("#review-actions")?.previousElementSibling; if (reviewCopy) reviewCopy.textContent = data.dryRun ? "This is a dry-run preview. It cannot be approved or saved." : hasPlan ? "Traveler approval is required before a major change, share, calendar write, booking, or payment." : "Create a draft to review its costs, evidence gaps, and tradeoffs.";
+  }
+
+  function fillSample() { const sample = { destination: "Vancouver", origin: "Seattle", startDate: "2027-06-12", endDate: "2027-06-15", travelers: "2", budget: "1800", transport: "Flight", lodging: "Central hotel", interests: "food, museums, neighborhoods", constraints: "Keep one afternoon flexible." }; const form = $("#trip-form"); Object.entries(sample).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value; }); alertUser("Sample trip loaded. Review the fields, then create the draft."); }
+  function resetDemo() { window.localStorage.removeItem(storageKey); preview = null; Object.keys(state).forEach((key) => delete state[key]); Object.assign(state, { status: "waiting", refreshCount: 0, shortlist: [], dismissed: [], activity: [], paused: false }); render(); alertUser("Demo memory reset. No live records were changed."); }
+  function deleteTrip() { if (!window.confirm("Delete this saved demo trip and its local shortlist? This cannot be undone in the browser.")) return; resetDemo(); }
+  function togglePause() { if (preview) return; state.paused = !state.paused; addActivity(state.paused ? "Paused TripSync" : "Resumed TripSync", state.paused ? "Refreshes are held until the traveler resumes the trip." : "The traveler allowed refresh checks again."); save(); render(); alertUser(state.paused ? "Trip paused. No refresh will run while it is paused." : "Trip resumed. Refreshes can run when results are missing or due."); }
+  function bindFreshControls() {
+    ["#trip-form", "#sample-button", "#refresh-button", "#pause-button", "#delete-button", "#reset-button", "#approve-button", "#changes-button"].forEach((selector) => { const node = $(selector); if (!node) return; const clone = node.cloneNode(true); node.replaceWith(clone); });
+    $("#trip-form").addEventListener("submit", (event) => { event.preventDefault(); createPlan(formTrip()); }); $("#sample-button").addEventListener("click", fillSample); $("#refresh-button").addEventListener("click", () => refreshCategories()); $("#pause-button").addEventListener("click", togglePause); $("#delete-button").addEventListener("click", deleteTrip); $("#reset-button").addEventListener("click", resetDemo); $("#approve-button").addEventListener("click", () => { if (preview) return; state.status = "approved"; addActivity("Traveler approved the draft", "TripSync did not book, pay, or share anything."); save(); render(); alertUser("Approved. TripSync saved the traveler decision; it did not book or pay."); }); $("#changes-button").addEventListener("click", () => { if (preview) return; state.status = "changes_requested"; addActivity("Traveler requested changes", "The draft remains visible and no outside action was taken."); save(); render(); alertUser("Changes requested. The draft remains visible and no outside action was taken."); }); $("#category-filter").addEventListener("change", () => renderOptions(current())); $("#sort-select").addEventListener("change", () => renderOptions(current()));
+  }
+
+  async function setupAuth() {
+    if (!config.publishableKey || !config.supabaseUrl || !window.supabase) return; const panel = $("#auth-panel"); if (!panel) return; panel.hidden = false; supabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey); const currentSession = await supabaseClient.auth.getSession(); session = currentSession.data.session; setText("#auth-state", session ? "Signed in. Live records will use this traveler’s private rows." : "Sign in with the team test traveler to save live records."); $("#auth-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const result = await supabaseClient.auth.signInWithPassword({ email: $("#auth-email").value, password: $("#auth-password").value }); if (result.error) { alertUser("Sign-in failed: " + result.error.message); return; } session = result.data.session; setText("#auth-state", "Signed in. Live records will use this traveler’s private rows."); alertUser("Signed in as the test traveler. Live saves are enabled."); });
+  }
+
+  bindFreshControls(); render(); setupAuth();
+})();
