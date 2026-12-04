@@ -34,6 +34,11 @@
 
       <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
 
+      <section class="workflow-panel" aria-labelledby="workflow-heading">
+        <div class="panel-heading"><div><p class="eyebrow">Use-case workflow</p><h2 id="workflow-heading">TripSync works in nine reviewable steps</h2></div><span id="workflow-status" class="small-note">Waiting for trip requirements</span></div>
+        <ol id="workflow-steps" class="workflow-steps"></ol>
+      </section>
+
       <section id="auth-panel" class="auth-panel" hidden>
         <div><p class="eyebrow">Live Supabase mode</p><strong id="auth-state">Sign in with the team test traveler to save live records.</strong></div>
         <form id="auth-form" class="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="username" required /></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" required /></label><button class="secondary-button" type="submit">Sign in</button></form>
@@ -79,7 +84,7 @@
           <div id="itinerary-content" class="empty-state"><span class="empty-icon">✦</span><h3>Your plan will appear here</h3><p>Enter a trip request to compare options and see the evidence behind the draft.</p></div>
           <div id="review-actions" class="review-actions" hidden>
             <div><strong>Human checkpoint</strong><span>Review the draft before it becomes approved.</span></div>
-            <div class="button-row"><button id="changes-button" class="secondary-button" type="button">Request changes</button><button id="approve-button" class="primary-button" type="button">Approve draft</button></div>
+            <div class="button-row"><button id="stop-button" class="text-button danger-button" type="button">Stop planning</button><button id="changes-button" class="secondary-button" type="button">Request changes</button><button id="approve-button" class="primary-button" type="button">Approve draft</button></div>
           </div>
         </article>
       </section>
@@ -100,6 +105,20 @@
       <section class="panel shortlist-panel" aria-labelledby="shortlist-heading">
         <div class="panel-heading"><div><p class="eyebrow">Saved choices</p><h2 id="shortlist-heading">Your shortlist</h2></div><span id="shortlist-count" class="count-badge">0</span></div>
         <div id="shortlist-list" class="shortlist-list"><span class="muted">Save an option to compare it here.</span></div>
+      </section>
+
+      <section id="completion-panel" class="panel completion-panel" aria-labelledby="completion-heading" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">T8 + T9 completion</p><h2 id="completion-heading">Finish the approved trip</h2></div><span id="completion-status" class="status-pill">Approval required</span></div>
+        <div id="delivery-copy" class="completion-copy">Approve the draft first. TripSync will then format the final itinerary without booking or purchasing anything.</div>
+        <div id="final-package" class="final-package" hidden></div>
+        <div class="completion-actions"><button id="deliver-button" class="primary-button" type="button" disabled>Deliver final itinerary</button></div>
+        <form id="monitoring-form" class="monitoring-form" hidden>
+          <div class="section-heading"><div><p class="eyebrow">T9 remember</p><h3>Configure change monitoring</h3></div><span class="small-note">Saved only after you submit</span></div>
+          <p class="section-copy">Choose what TripSync may check later. It will report meaningful price, availability, or schedule changes; it will not replace the approved plan automatically.</p>
+          <fieldset><legend>Monitor categories</legend><div class="monitoring-checks"><label><input type="checkbox" name="monitorCategory" value="flight" checked /> Flights</label><label><input type="checkbox" name="monitorCategory" value="lodging" checked /> Stays</label><label><input type="checkbox" name="monitorCategory" value="transportation" /> Getting around</label><label><input type="checkbox" name="monitorCategory" value="restaurant" /> Food</label><label><input type="checkbox" name="monitorCategory" value="attraction" checked /> Things to do</label></div></fieldset>
+          <div class="field-grid"><label>Alert above price change (USD)<input name="monitorAmount" type="number" min="0" step="1" value="50" required /></label><label>Alert above schedule change (minutes)<input name="monitorMinutes" type="number" min="0" step="5" value="30" required /></label><label>Monitor until<input name="monitorUntil" type="date" required /></label></div>
+          <button id="save-monitoring-button" class="primary-button" type="submit">Save monitoring preferences</button>
+        </form>
       </section>
 
       <section class="lower-grid">
