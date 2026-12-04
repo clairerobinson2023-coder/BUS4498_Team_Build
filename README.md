@@ -29,7 +29,7 @@ Travelers are better off when the system works because they can spend less time 
 
 ## Final build
 
-The working frontend is in `my_first_agent/docs/` and is deployed by `.github/workflows/pages.yml` when GitHub Pages is enabled with GitHub Actions. The Supabase runtime is represented by `supabase/migrations/20261203_tripsync_runtime.sql` and `supabase/functions/agent/index.ts`.
+The working frontend is in `my_first_agent/docs/` and is deployed by `.github/workflows/pages.yml` on every push to `main` after the repository’s Pages source is set to **GitHub Actions** in Settings → Pages. The Supabase runtime is represented by `supabase/migrations/20261203_tripsync_runtime.sql` and `supabase/functions/agent/index.ts`.
 
 The recurring Skill is `my_first_agent/agent/skills/refresh-travel-options/SKILL.md`. It reuses current option snapshots before calling SerpApi, Duffel test mode, Google Places API, or TripSync sample data. See `my_first_agent/HANDOFF.md` for the public test steps, five normal cases, and three edge cases.
 

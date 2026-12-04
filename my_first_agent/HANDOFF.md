@@ -2,7 +2,7 @@
 
 ## How to test
 
-- App link: `https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/` after GitHub Pages is enabled with the `Deploy TripSync Pages site` workflow.
+- App link: `https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/` after the repository Settings → Pages → Build and deployment → Source is set to **GitHub Actions** and the `Deploy TripSync Pages site` workflow succeeds.
 - Test login: `none needed` for the public demo mode. Live Supabase mode requires a test traveler account created by the team; never put its password in this file.
 - To run a case: open the app, click **Load sample** when the case calls for it, enter the exact fields listed below, and click **Create draft itinerary**. Use **Refresh what’s out of date**, a category’s **Refresh category**, **Approve draft**, or **Request changes** only when the case says to.
 - Where to see the result: the Draft itinerary, Fresh options dashboard, Travel options, Your shortlist, What TripSync checked, Memory, and Human checkpoint panels on the page.
