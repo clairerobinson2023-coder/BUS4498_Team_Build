@@ -82,34 +82,105 @@ function validateTrip(trip: Trip): string[] {
   return reasons;
 }
 
+type DestinationProfile = {
+  city: string;
+  airport: string;
+  neighborhoods: string[];
+  restaurants: Array<{ name: string; address: string }>;
+  attractions: Array<{ name: string; address: string }>;
+};
+
+function destinationProfile(destination: string | undefined): DestinationProfile {
+  const city = String(destination || "Your destination").trim() || "Your destination";
+  const key = city.toLowerCase();
+  if (key.includes("los angeles") || key === "la") return {
+    city: "Los Angeles", airport: "LAX", neighborhoods: ["Santa Monica", "Silver Lake", "Arts District", "Venice"],
+    restaurants: [
+      { name: "Santa Monica market dinner", address: "Santa Monica, Los Angeles" },
+      { name: "Silver Lake neighborhood table", address: "Silver Lake, Los Angeles" },
+      { name: "Arts District kitchen", address: "Arts District, Los Angeles" },
+    ],
+    attractions: [
+      { name: "Santa Monica waterfront walk", address: "Santa Monica, Los Angeles" },
+      { name: "Griffith Observatory overlook", address: "Griffith Park, Los Angeles" },
+      { name: "Downtown arts afternoon", address: "Downtown Los Angeles" },
+      { name: "Venice Beach boardwalk", address: "Venice, Los Angeles" },
+    ],
+  };
+  if (key.includes("vancouver")) return {
+    city: "Vancouver", airport: "YVR", neighborhoods: ["Granville Island", "Main Street", "Canada Place", "North Shore"],
+    restaurants: [
+      { name: "Granville Island Market", address: "Granville Island, Vancouver" },
+      { name: "Published on Main", address: "Main Street, Vancouver" },
+      { name: "Miku Waterfront", address: "Canada Place, Vancouver" },
+    ],
+    attractions: [
+      { name: "Stanley Park seawall", address: "Stanley Park, Vancouver" },
+      { name: "Museum and waterfront afternoon", address: "Vancouver waterfront" },
+      { name: "Granville Island studios", address: "Granville Island, Vancouver" },
+      { name: "North Shore lookout", address: "North Vancouver" },
+    ],
+  };
+  return {
+    city,
+    airport: city.replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase() || "DST",
+    neighborhoods: ["central district", "waterfront district", "old town", "local market"],
+    restaurants: [
+      { name: `${city} neighborhood kitchen`, address: `Central district, ${city}` },
+      { name: `${city} market hall`, address: `Local market, ${city}` },
+      { name: `${city} local table`, address: `Waterfront district, ${city}` },
+    ],
+    attractions: [
+      { name: `${city} city walk`, address: `Central district, ${city}` },
+      { name: `${city} cultural center`, address: `Arts district, ${city}` },
+      { name: `${city} scenic lookout`, address: `Waterfront district, ${city}` },
+      { name: `${city} local market`, address: `Old town, ${city}` },
+    ],
+  };
+}
+
+function optionDestination(option: Option): string {
+  return String(option.payload?.destination || "").trim().toLowerCase();
+}
+
+function destinationKey(value: string | undefined): string {
+  return destinationProfile(value).city.toLowerCase();
+}
+
+function optionBelongsToTrip(option: Option, trip: Trip): boolean {
+  const marked = optionDestination(option);
+  if (marked) return destinationKey(marked) === destinationKey(trip.destination);
+  return !option.payload?.sample_fallback && !option.payload?.test_mode;
+}
+
 function sampleOptions(trip: Trip): Option[] {
+  const profile = destinationProfile(trip.destination);
   const budget = Number(trip.budget || 0);
   const expiry = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
   const origin = String(trip.origin || "Origin").slice(0, 3).toUpperCase();
-  const destination = String(trip.destination || "Destination").slice(0, 3).toUpperCase();
-  const flight = (id: string, name: string, price: number, outbound: string, inbound: string) => ({ provider: "duffel_test", category: "flight" as const, external_id: id, name, estimated_price: Math.round(price), currency: "USD", source_url: "https://duffel.com/docs/guides/test-mode", availability_note: "Made-up test data; not a real offer.", payload: { test_mode: true, airline: "Northstar Air", schedule: { outbound: { time: outbound, route: `${origin} → ${destination}`, duration: "55m · nonstop" }, return: { time: inbound, route: `${destination} → ${origin}`, duration: "50m · nonstop" } } }, expires_at: expiry });
-  const restaurant = (provider: string, id: string, name: string, price: number, address: string, rating: number, review_count: number, source_url: string) => ({ provider, category: "restaurant" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url, availability_note: "Sample result; verify hours, menu pricing, and reservation availability.", payload: { sample_fallback: true, meal: "Dinner", address, rating, review_count, map_url: source_url } as Record<string, unknown>, expires_at: expiry });
-  const attraction = (id: string, name: string, price: number, address: string, rating: number, review_count: number) => ({ provider: "google_places", category: "attraction" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url: "https://developers.google.com/maps/documentation/places/web-service", availability_note: "Sample place data; verify admission, hours, and timing.", payload: { sample_fallback: true, address, rating, review_count, map_url: "https://www.google.com/maps" } as Record<string, unknown>, expires_at: expiry });
+  const destination = profile.airport;
+  const slug = profile.city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "destination";
+  const flight = (id: string, name: string, price: number, outbound: string, inbound: string) => ({ provider: "duffel_test", category: "flight" as const, external_id: id, name, estimated_price: Math.round(price), currency: "USD", source_url: "https://duffel.com/docs/guides/test-mode", availability_note: "Made-up test data; not a real offer.", payload: { test_mode: true, destination: profile.city, airline: "Northstar Air", schedule: { outbound: { time: outbound, route: `${origin} → ${destination}`, duration: "55m · nonstop" }, return: { time: inbound, route: `${destination} → ${origin}`, duration: "50m · nonstop" } } }, expires_at: expiry });
+  const restaurant = (provider: string, id: string, name: string, price: number, address: string, rating: number, review_count: number, source_url: string) => ({ provider, category: "restaurant" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url, availability_note: "Sample result; verify hours, menu pricing, and reservation availability.", payload: { sample_fallback: true, destination: profile.city, meal: "Dinner", address, rating, review_count, map_url: source_url } as Record<string, unknown>, expires_at: expiry });
+  const attraction = (id: string, name: string, price: number, address: string, rating: number, review_count: number) => ({ provider: "google_places", category: "attraction" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url: "https://developers.google.com/maps/documentation/places/web-service", availability_note: "Sample place data; verify admission, hours, and timing.", payload: { sample_fallback: true, destination: profile.city, address, rating, review_count, map_url: "https://www.google.com/maps" } as Record<string, unknown>, expires_at: expiry });
   return [
-    flight("duffel-test-sunrise", "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "7:10 AM → 8:05 AM", "6:40 PM → 7:30 PM"),
-    flight("duffel-test-midday", "Northstar Air · Midday", Math.min(budget * 0.31, 585), "11:35 AM → 12:30 PM", "3:10 PM → 4:00 PM"),
-    flight("duffel-test-evening", "Northstar Air · Evening", Math.min(budget * 0.26, 490), "6:20 PM → 7:15 PM", "8:25 AM → 9:15 AM"),
-    { provider: "serpapi", category: "lodging", external_id: "serpapi-sample-harbor", name: "Harbor District Hotel", estimated_price: Math.round(Math.min(budget * 0.34, 540)), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Saved comparison result; verify before purchase.", payload: { sample_fallback: true }, expires_at: expiry },
-    { provider: "sample_data", category: "transportation", external_id: "sample-city-pass", name: "City transit pass", estimated_price: Math.round(Math.min(budget * 0.05, 90)), currency: "USD", source_url: null, availability_note: "Sample estimate; route coverage needs confirmation.", payload: { sample_fallback: true }, expires_at: expiry },
-    restaurant("google_places", "places-sample-granville", "Granville Island Market", 32, "Granville Island, Vancouver", 4.6, 1280, "https://www.google.com/maps"),
-    restaurant("yelp", "yelp-sample-published", "Published on Main", 78, "Main Street, Vancouver", 4.5, 890, "https://www.yelp.com/"),
-    restaurant("google_places", "places-sample-miku", "Miku Waterfront", 64, "Canada Place, Vancouver", 4.4, 2140, "https://www.google.com/maps"),
-    attraction("places-stanley-seawall", "Stanley Park seawall", 0, "Stanley Park, Vancouver", 4.8, 5600),
-    attraction("places-museum-waterfront", "Museum and waterfront afternoon", 42, "Vancouver waterfront", 4.5, 1830),
-    attraction("places-granville-market", "Granville Island studios", 0, "Granville Island, Vancouver", 4.7, 4200),
-    attraction("places-capilano-lookout", "North Shore lookout", 58, "North Vancouver", 4.6, 3100),
+    flight(`duffel-test-${slug}-sunrise`, "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "7:10 AM → 8:05 AM", "6:40 PM → 7:30 PM"),
+    flight(`duffel-test-${slug}-midday`, "Northstar Air · Midday", Math.min(budget * 0.31, 585), "11:35 AM → 12:30 PM", "3:10 PM → 4:00 PM"),
+    flight(`duffel-test-${slug}-evening`, "Northstar Air · Evening", Math.min(budget * 0.26, 490), "6:20 PM → 7:15 PM", "8:25 AM → 9:15 AM"),
+    { provider: "serpapi", category: "lodging", external_id: `serpapi-sample-${slug}-hotel`, name: `${profile.city} central hotel`, estimated_price: Math.round(Math.min(budget * 0.34, 540)), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Saved comparison result; verify before purchase.", payload: { sample_fallback: true, destination: profile.city, address: `${profile.neighborhoods[0]}, ${profile.city}` }, expires_at: expiry },
+    { provider: "sample_data", category: "transportation", external_id: `sample-${slug}-city-pass`, name: `${profile.city} transit pass`, estimated_price: Math.round(Math.min(budget * 0.05, 90)), currency: "USD", source_url: null, availability_note: "Sample estimate; route coverage needs confirmation.", payload: { sample_fallback: true, destination: profile.city }, expires_at: expiry },
+    ...profile.restaurants.map((place, index) => restaurant(index === 1 ? "yelp" : "google_places", `places-sample-${slug}-restaurant-${index + 1}`, place.name, [32, 78, 64][index], place.address, [4.6, 4.5, 4.4][index], [1280, 890, 2140][index], index === 1 ? "https://www.yelp.com/" : "https://www.google.com/maps")),
+    ...profile.attractions.map((place, index) => attraction(`places-sample-${slug}-attraction-${index + 1}`, place.name, [0, 42, 0, 58][index], place.address, [4.8, 4.5, 4.7, 4.6][index], [5600, 1830, 4200, 3100][index])),
   ];
 }
 
 async function readSavedOptions(tripId: string | undefined, trip: Trip): Promise<Option[]> {
   if (tripId) {
     const { data } = await server.from("travel_option_snapshots").select("provider,category,external_id,name,estimated_price,currency,source_url,availability_note,payload,expires_at").eq("trip_id", tripId).gt("expires_at", new Date().toISOString()).limit(20);
-    if (data?.length) return data as Option[];
+    if (data?.length) {
+      const scoped = (data as Option[]).filter((option) => optionBelongsToTrip(option, trip));
+      if (scoped.length) return scoped;
+    }
   }
   const external = await retrieveConfiguredOptions(trip);
   return external.length ? external : sampleOptions(trip);
@@ -125,7 +196,7 @@ async function retrieveConfiguredOptions(trip: Trip): Promise<Option[]> {
       const response = await fetch(url);
       if (response.ok) {
         const result = await response.json(); const flights = [...(result.best_flights || []), ...(result.other_flights || [])].slice(0, 3);
-        flights.forEach((flight, index) => { const segments = flight.flights || []; const outbound = segments[0]; const inbound = segments[segments.length - 1]; options.push({ provider: "serpapi", category: "flight", external_id: String(flight.booking_token || flight.departure_token || `serpapi-flight-${index + 1}`), name: `${outbound?.airline || "Google Flights"} · ${outbound?.flight_number || "Flight option"}`, estimated_price: Number(flight.price || 0), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Current Google Flights result returned by SerpApi; verify before purchase.", payload: { result: flight, airline: outbound?.airline || "", schedule: { outbound: { time: `${outbound?.departure_airport?.time || "Time not supplied"} → ${outbound?.arrival_airport?.time || "Time not supplied"}`, route: `${outbound?.departure_airport?.id || trip.origin} → ${outbound?.arrival_airport?.id || trip.destination}`, duration: `${outbound?.duration || ""}m · ${outbound?.stops ? `${outbound.stops} stop(s)` : "nonstop"}` }, return: { time: `${inbound?.departure_airport?.time || "Time not supplied"} → ${inbound?.arrival_airport?.time || "Time not supplied"}`, route: `${inbound?.departure_airport?.id || trip.destination} → ${inbound?.arrival_airport?.id || trip.origin}`, duration: `${inbound?.duration || ""}m · ${inbound?.stops ? `${inbound.stops} stop(s)` : "nonstop"}` } } }, expires_at: expiry }); });
+        flights.forEach((flight, index) => { const segments = flight.flights || []; const outbound = segments[0]; const inbound = segments[segments.length - 1]; options.push({ provider: "serpapi", category: "flight", external_id: String(flight.booking_token || flight.departure_token || `serpapi-flight-${index + 1}`), name: `${outbound?.airline || "Google Flights"} · ${outbound?.flight_number || "Flight option"}`, estimated_price: Number(flight.price || 0), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Current Google Flights result returned by SerpApi; verify before purchase.", payload: { destination: trip.destination, result: flight, airline: outbound?.airline || "", schedule: { outbound: { time: `${outbound?.departure_airport?.time || "Time not supplied"} → ${outbound?.arrival_airport?.time || "Time not supplied"}`, route: `${outbound?.departure_airport?.id || trip.origin} → ${outbound?.arrival_airport?.id || trip.destination}`, duration: `${outbound?.duration || ""}m · ${outbound?.stops ? `${outbound.stops} stop(s)` : "nonstop"}` }, return: { time: `${inbound?.departure_airport?.time || "Time not supplied"} → ${inbound?.arrival_airport?.time || "Time not supplied"}`, route: `${inbound?.departure_airport?.id || trip.destination} → ${inbound?.departure_airport?.id || trip.origin}`, duration: `${inbound?.duration || ""}m · ${inbound?.stops ? `${inbound.stops} stop(s)` : "nonstop"}` } } }, expires_at: expiry }); });
       }
     } catch (_) { /* Keep other provider paths available when SerpApi is unavailable. */ }
   }
@@ -136,7 +207,7 @@ async function retrieveConfiguredOptions(trip: Trip): Promise<Option[]> {
         const response = await fetch("https://places.googleapis.com/v1/places:searchText", { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": placesKey, "x-goog-fieldmask": "places.id,places.displayName,places.formattedAddress,places.googleMapsUri,places.rating,places.userRatingCount" }, body: JSON.stringify({ textQuery, maxResultCount: 4 }) });
         if (!response.ok) return;
         const result = await response.json();
-        for (const place of result.places || []) options.push({ provider: "google_places", category, external_id: place.id || crypto.randomUUID(), name: place.displayName?.text || "Google Places result", estimated_price: category === "restaurant" ? 45 : 0, currency: "USD", source_url: place.googleMapsUri || "https://developers.google.com/maps/documentation/places/web-service", availability_note: "Google Places result; verify current hours, price, and availability.", payload: { address: place.formattedAddress || "", rating: place.rating || null, review_count: place.userRatingCount || null, map_url: place.googleMapsUri || "" }, expires_at: expiry });
+        for (const place of result.places || []) options.push({ provider: "google_places", category, external_id: place.id || crypto.randomUUID(), name: place.displayName?.text || "Google Places result", estimated_price: category === "restaurant" ? 45 : 0, currency: "USD", source_url: place.googleMapsUri || "https://developers.google.com/maps/documentation/places/web-service", availability_note: "Google Places result; verify current hours, price, and availability.", payload: { destination: trip.destination, address: place.formattedAddress || "", rating: place.rating || null, review_count: place.userRatingCount || null, map_url: place.googleMapsUri || "" }, expires_at: expiry });
       } catch (_) { /* Keep sample data available when Google Places is unavailable. */ }
     };
     await searchPlaces(`restaurants in ${trip.destination}`, "restaurant"); await searchPlaces(`${trip.interests || "top attractions"} in ${trip.destination}`, "attraction");
@@ -146,7 +217,7 @@ async function retrieveConfiguredOptions(trip: Trip): Promise<Option[]> {
     try {
       const url = new URL("https://api.yelp.com/v3/businesses/search"); url.searchParams.set("location", trip.destination); url.searchParams.set("term", "restaurants"); url.searchParams.set("limit", "4"); url.searchParams.set("sort_by", "best_match");
       const response = await fetch(url, { headers: { Authorization: `Bearer ${yelpKey}` } });
-      if (response.ok) { const result = await response.json(); for (const business of result.businesses || []) options.push({ provider: "yelp", category: "restaurant", external_id: business.id || crypto.randomUUID(), name: business.name || "Yelp restaurant", estimated_price: business.price ? business.price.length * 25 : 45, currency: "USD", source_url: business.url || "https://www.yelp.com/", availability_note: "Yelp result; verify current hours and reservation availability.", payload: { address: business.location?.display_address?.join(", ") || "", rating: business.rating || null, review_count: business.review_count || null, map_url: business.url || "" }, expires_at: expiry }); }
+      if (response.ok) { const result = await response.json(); for (const business of result.businesses || []) options.push({ provider: "yelp", category: "restaurant", external_id: business.id || crypto.randomUUID(), name: business.name || "Yelp restaurant", estimated_price: business.price ? business.price.length * 25 : 45, currency: "USD", source_url: business.url || "https://www.yelp.com/", availability_note: "Yelp result; verify current hours and reservation availability.", payload: { destination: trip.destination, address: business.location?.display_address?.join(", ") || "", rating: business.rating || null, review_count: business.review_count || null, map_url: business.url || "" }, expires_at: expiry }); }
     } catch (_) { /* Yelp is optional and never blocks the planning draft. */ }
   }
   return options;

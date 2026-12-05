@@ -30,7 +30,10 @@
   state.dismissed = Array.isArray(state.dismissed) ? state.dismissed : [];
   state.activity = Array.isArray(state.activity) ? state.activity : [];
   state.options = (state.options || []).map(normaliseOption);
-  if (state.trip && state.options.some((option) => option.sample || option.testMode)) state.options = hydrateDemoOptions(state.trip, state.options);
+  if (state.trip) {
+    state.options = scopeOptions(state.trip, state.options);
+    if (!state.options.length || state.options.some((option) => option.sample || option.testMode)) state.options = hydrateDemoOptions(state.trip, state.options);
+  }
   let preview = null;
   let supabaseClient = null;
   let session = null;
@@ -48,6 +51,7 @@
   function destinationDetails(value) {
     const raw = String(value || "").trim(); const known = [
       { match: /vancouver/i, city: "Vancouver", region: "British Columbia, Canada", country: "Canada", code: "CA", flag: "canada" },
+      { match: /los angeles|\bla\b/i, city: "Los Angeles", region: "California, United States", country: "United States", code: "US", flag: "united-states" },
       { match: /portland/i, city: "Portland", region: "Oregon, United States", country: "United States", code: "US", flag: "united-states" },
       { match: /new york/i, city: "New York", region: "New York, United States", country: "United States", code: "US", flag: "united-states" },
       { match: /san diego/i, city: "San Diego", region: "California, United States", country: "United States", code: "US", flag: "united-states" },
@@ -147,36 +151,60 @@
       rating: Number(option.rating ?? option.payload?.rating ?? 0) || null,
       reviewCount: Number(option.review_count ?? option.reviewCount ?? option.payload?.review_count ?? 0) || null,
       meal: option.meal || option.payload?.meal || "",
+      destination: option.destination || option.payload?.destination || "",
     };
   }
 
   function flightCode(value, fallback) { const known = { seattle: "SEA", vancouver: "YVR", portland: "PDX", "san francisco": "SFO", "los angeles": "LAX", "new york": "JFK", chicago: "ORD", london: "LHR", paris: "CDG", tokyo: "NRT" }; return known[String(value || "").trim().toLowerCase()] || String(value || fallback).replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase() || fallback; }
 
+  function destinationProfile(destination) {
+    const details = destinationDetails(destination); const city = details.city; const key = city.toLowerCase();
+    if (key === "los angeles") return { city, airport: "LAX", neighborhoods: ["Santa Monica", "Silver Lake", "Arts District", "Venice"], restaurants: [{ name: "Santa Monica market dinner", address: "Santa Monica, Los Angeles" }, { name: "Silver Lake neighborhood table", address: "Silver Lake, Los Angeles" }, { name: "Arts District kitchen", address: "Arts District, Los Angeles" }], attractions: [{ name: "Santa Monica waterfront walk", address: "Santa Monica, Los Angeles" }, { name: "Griffith Observatory overlook", address: "Griffith Park, Los Angeles" }, { name: "Downtown arts afternoon", address: "Downtown Los Angeles" }, { name: "Venice Beach boardwalk", address: "Venice, Los Angeles" }] };
+    if (key === "vancouver") return { city, airport: "YVR", neighborhoods: ["Granville Island", "Main Street", "Canada Place", "North Shore"], restaurants: [{ name: "Granville Island Market", address: "Granville Island, Vancouver" }, { name: "Published on Main", address: "Main Street, Vancouver" }, { name: "Miku Waterfront", address: "Canada Place, Vancouver" }], attractions: [{ name: "Stanley Park seawall", address: "Stanley Park, Vancouver" }, { name: "Museum and waterfront afternoon", address: "Vancouver waterfront" }, { name: "Granville Island studios", address: "Granville Island, Vancouver" }, { name: "North Shore lookout", address: "North Vancouver" }] };
+    return { city, airport: flightCode(city, "DST"), neighborhoods: ["central district", "waterfront district", "old town", "local market"], restaurants: [{ name: `${city} neighborhood kitchen`, address: `Central district, ${city}` }, { name: `${city} market hall`, address: `Local market, ${city}` }, { name: `${city} local table`, address: `Waterfront district, ${city}` }], attractions: [{ name: `${city} city walk`, address: `Central district, ${city}` }, { name: `${city} cultural center`, address: `Arts district, ${city}` }, { name: `${city} scenic lookout`, address: `Waterfront district, ${city}` }, { name: `${city} local market`, address: `Old town, ${city}` }] };
+  }
+
+  function destinationKey(value) { return destinationDetails(value).city.trim().toLowerCase(); }
+  function rowMatchesTrip(row, trip) {
+    const text = [row?.title, row?.detail, row?.activity?.name, row?.activity?.location, row?.restaurant?.name, row?.restaurant?.location].filter(Boolean).join(" ").toLowerCase();
+    const current = destinationKey(trip?.destination);
+    const known = [
+      { key: "vancouver", words: ["vancouver", "granville island", "stanley park", "north vancouver", "miku waterfront"] },
+      { key: "los angeles", words: ["los angeles", "santa monica", "silver lake", "arts district", "griffith", "venice beach"] },
+    ];
+    const match = known.find((item) => item.words.some((word) => text.includes(word)));
+    return !match || match.key === current;
+  }
+  function scopeOptions(trip, options = []) {
+    const currentDestination = destinationKey(trip?.destination);
+    return options.filter((raw) => {
+      const option = raw.destination ? raw : normaliseOption(raw); const markedDestination = option.destination || option.payload?.destination || "";
+      if (markedDestination) return destinationKey(markedDestination) === currentDestination;
+      return !(option.sample || option.testMode || ["google_places", "yelp", "serpapi", "sample_data"].includes(option.provider));
+    });
+  }
+
   function sampleOptions(trip, refreshedAt = new Date().toISOString()) {
     const expiry = new Date(new Date(refreshedAt).getTime() + 6 * 60 * 60 * 1000).toISOString();
-    const budget = Number(trip.budget || 1800); const originCode = flightCode(trip.origin, "ORG"); const destinationCode = flightCode(trip.destination, "DST");
-    const make = (provider, category, externalId, name, price, detail, fit, availability, sourceUrl, metadata = {}) => normaliseOption({ provider, category, external_id: externalId, name, estimated_price: Math.round(price), detail, fit, availability_note: availability, source_url: sourceUrl, retrieved_at: refreshedAt, expires_at: expiry, payload: { sample_fallback: provider !== "duffel_test", test_mode: provider === "duffel_test", ...metadata.payload }, ...metadata });
+    const profile = destinationProfile(trip.destination); const slug = profile.city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "destination";
+    const budget = Number(trip.budget || 1800); const originCode = flightCode(trip.origin, "ORG"); const destinationCode = profile.airport || flightCode(trip.destination, "DST");
+    const make = (provider, category, externalId, name, price, detail, fit, availability, sourceUrl, metadata = {}) => normaliseOption({ provider, category, external_id: externalId, name, estimated_price: Math.round(price), detail, fit, availability_note: availability, source_url: sourceUrl, retrieved_at: refreshedAt, expires_at: expiry, destination: profile.city, payload: { sample_fallback: provider !== "duffel_test", test_mode: provider === "duffel_test", destination: profile.city, ...metadata.payload }, ...metadata });
     return [
-      make("duffel_test", "flight", "duffel-test-sunrise", "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "Made-up flight data for safe building and testing.", "Earliest arrival for a full first day.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
-      make("duffel_test", "flight", "duffel-test-midday", "Northstar Air · Midday", Math.min(budget * 0.31, 585), "Made-up flight data for safe building and testing.", "Balanced timing with a relaxed departure.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "11:35 AM → 12:30 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "3:10 PM → 4:00 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
-      make("duffel_test", "flight", "duffel-test-evening", "Northstar Air · Evening", Math.min(budget * 0.26, 490), "Made-up flight data for safe building and testing.", "Lowest sample fare with an evening arrival.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "6:20 PM → 7:15 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "8:25 AM → 9:15 AM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
-      make("serpapi", "lodging", "serpapi-sample-harbor", "Harbor District Hotel", Math.min(budget * 0.34, 610), "Saved Google Hotels comparison result.", "Central location supports food and museum interests.", "Saved estimate; verify live availability before purchase.", "https://serpapi.com/"),
+      make("duffel_test", "flight", `duffel-test-${slug}-sunrise`, "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "Made-up flight data for safe building and testing.", "Earliest arrival for a full first day.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
+      make("duffel_test", "flight", `duffel-test-${slug}-midday`, "Northstar Air · Midday", Math.min(budget * 0.31, 585), "Made-up flight data for safe building and testing.", "Balanced timing with a relaxed departure.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "11:35 AM → 12:30 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "3:10 PM → 4:00 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
+      make("duffel_test", "flight", `duffel-test-${slug}-evening`, "Northstar Air · Evening", Math.min(budget * 0.26, 490), "Made-up flight data for safe building and testing.", "Lowest sample fare with an evening arrival.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "6:20 PM → 7:15 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "8:25 AM → 9:15 AM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
+      make("serpapi", "lodging", `serpapi-sample-${slug}-hotel`, `${profile.city} central hotel`, Math.min(budget * 0.34, 610), "Saved Google Hotels comparison result for this destination.", "Central location supports food and neighborhood interests.", "Saved estimate; verify live availability before purchase.", "https://serpapi.com/", { address: `${profile.neighborhoods[0]}, ${profile.city}` }),
       make("sample_data", "transportation", "sample-city-pass", "City transit pass", Math.min(budget * 0.05, 90), "TripSync sample estimate for local transportation.", "Flexible and lower-cost than repeated rides.", "Sample estimate; route coverage needs confirmation.", ""),
-      make("google_places", "restaurant", "places-sample-granville", "Granville Island Market", 32, "Google Places sample restaurant result near the waterfront.", "Easy first-night dinner with flexible food stalls.", "Sample place data; confirm hours and menu prices.", "https://developers.google.com/maps/documentation/places/web-service", { meal: "Dinner", address: "Granville Island, Vancouver", rating: 4.6, reviewCount: 1280, mapUrl: "https://www.google.com/maps" }),
-      make("yelp", "restaurant", "yelp-sample-published", "Published on Main", 78, "Yelp sample review result for a destination-specific dinner.", "A memorable meal for the neighborhood-focused evening.", "Sample review data; confirm a reservation directly.", "https://www.yelp.com/", { meal: "Dinner", address: "Main Street, Vancouver", rating: 4.5, reviewCount: 890, mapUrl: "https://www.yelp.com/" }),
-      make("google_places", "restaurant", "places-sample-miku", "Miku Waterfront", 64, "Google Places sample restaurant result with public review metadata.", "Waterfront setting and a polished final-night option.", "Sample place data; verify current hours and pricing.", "https://developers.google.com/maps/documentation/places/web-service", { meal: "Dinner", address: "Canada Place, Vancouver", rating: 4.4, reviewCount: 2140, mapUrl: "https://www.google.com/maps" }),
-      make("google_places", "attraction", "places-stanley-seawall", "Stanley Park seawall", 0, "Google Places sample attraction result for an easy outdoor morning.", "Adds fresh air and a low-cost neighborhood experience.", "Sample place data; check opening conditions before going.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Stanley Park, Vancouver", rating: 4.8, reviewCount: 5600, mapUrl: "https://www.google.com/maps" }),
-      make("google_places", "attraction", "places-museum-waterfront", "Museum and waterfront afternoon", 42, "Google Places sample attraction result with public review metadata.", "Matches museums and neighborhoods.", "Sample place data; admission and timing need verification.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Vancouver waterfront", rating: 4.5, reviewCount: 1830, mapUrl: "https://www.google.com/maps" }),
-      make("google_places", "attraction", "places-granville-market", "Granville Island studios", 0, "Google Places sample attraction result for a flexible market afternoon.", "Pairs naturally with local food and browsing.", "Sample place data; check opening hours.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Granville Island, Vancouver", rating: 4.7, reviewCount: 4200, mapUrl: "https://www.google.com/maps" }),
-      make("google_places", "attraction", "places-capilano-lookout", "North Shore lookout", 58, "Google Places sample attraction result for a scenic day trip.", "A strong final-day view if the traveler wants more nature.", "Sample place data; transit and admission require verification.", "https://developers.google.com/maps/documentation/places/web-service", { address: "North Vancouver", rating: 4.6, reviewCount: 3100, mapUrl: "https://www.google.com/maps" }),
+      ...profile.restaurants.map((place, index) => make(index === 1 ? "yelp" : "google_places", "restaurant", `places-sample-${slug}-restaurant-${index + 1}`, place.name, [32, 78, 64][index], `${index === 1 ? "Yelp" : "Google Places"} sample restaurant result for ${profile.city}.`, "A destination-specific option to review before saving.", "Sample place data; confirm hours and menu prices.", index === 1 ? "https://www.yelp.com/" : "https://developers.google.com/maps/documentation/places/web-service", { meal: "Dinner", address: place.address, rating: [4.6, 4.5, 4.4][index], reviewCount: [1280, 890, 2140][index], mapUrl: "https://www.google.com/maps" })),
+      ...profile.attractions.map((place, index) => make("google_places", "attraction", `places-sample-${slug}-attraction-${index + 1}`, place.name, [0, 42, 0, 58][index], `Google Places sample attraction result for ${profile.city}.`, "A destination-specific activity to review before saving.", "Sample place data; check opening conditions and admission before going.", "https://developers.google.com/maps/documentation/places/web-service", { address: place.address, rating: [4.8, 4.5, 4.7, 4.6][index], reviewCount: [5600, 1830, 4200, 3100][index], mapUrl: "https://www.google.com/maps" })),
     ];
   }
 
   function hydrateDemoOptions(trip, options) {
     const originCode = flightCode(trip.origin, "ORG"); const destinationCode = flightCode(trip.destination, "DST");
-    const hydrated = options.map((option) => option.category === "flight" && !option.schedule ? { ...option, airline: option.airline || "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } } : option);
+    const scoped = scopeOptions(trip, options).map(normaliseOption); const hydrated = scoped.map((option) => option.category === "flight" && !option.schedule ? { ...option, airline: option.airline || "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } } : option);
     const samples = sampleOptions(trip); const counts = Object.fromEntries(categories.map(([key]) => [key, hydrated.filter((option) => option.category === key).length]));
-    const additions = samples.filter((option) => !options.some((existing) => existing.id === option.id) && ((option.category === "flight" && counts.flight < 3) || (option.category === "restaurant" && counts.restaurant < 3) || (option.category === "attraction" && counts.attraction < 4)));
+    const additions = samples.filter((option) => !hydrated.some((existing) => existing.id === option.id) && ((option.category === "flight" && counts.flight < 3) || (option.category === "restaurant" && counts.restaurant < 3) || (option.category === "attraction" && counts.attraction < 4)));
     return [...hydrated, ...additions];
   }
 
@@ -209,17 +237,17 @@
   function selectOptions(source = current().options || []) { const wanted = ["flight", "lodging", "transportation", "restaurant", "attraction"]; return wanted.map((key) => optionsFor(key, source)[0]).filter(Boolean); }
 
   function buildDayRows(trip, options, existingRows = []) {
-    const dates = tripDates(trip); const activities = options.filter((option) => option.category === "attraction"); const restaurants = options.filter((option) => option.category === "restaurant");
+    const dates = tripDates(trip); const scoped = scopeOptions(trip, options); const activities = scoped.filter((option) => option.category === "attraction"); const restaurants = scoped.filter((option) => option.category === "restaurant");
     return dates.map((date, index) => {
-      const saved = existingRows[index] || {}; const activity = activities[index % Math.max(activities.length, 1)]; const restaurant = restaurants[index % Math.max(restaurants.length, 1)];
-      const activityName = saved.activity?.name || activity?.name || saved.title || "Neighborhood discovery block"; const restaurantName = saved.restaurant?.name || restaurant?.name || "Local restaurant to confirm";
+      const saved = existingRows[index] || {}; const savedMatches = rowMatchesTrip(saved, trip); const savedActivity = savedMatches ? saved.activity : null; const savedRestaurant = savedMatches ? saved.restaurant : null; const activity = activities[index % Math.max(activities.length, 1)]; const restaurant = restaurants[index % Math.max(restaurants.length, 1)];
+      const activityName = savedActivity?.name || activity?.name || (savedMatches ? saved.title : "") || "Neighborhood discovery block"; const restaurantName = savedRestaurant?.name || restaurant?.name || "Local restaurant to confirm";
       return {
-        day: saved.day || `Day ${index + 1}`,
-        date: saved.date || date,
-        title: saved.title || `${index === 0 ? "Arrive and explore" : "Explore"}: ${activityName}`,
-        detail: saved.detail || activity?.detail || "Timing requires traveler review.",
-        activity: { name: activityName, time: saved.activity?.time || (index === 0 ? "2:00 PM" : "10:00 AM"), location: saved.activity?.location || activity?.address || trip.destination, detail: saved.activity?.detail || activity?.fit || "Confirm timing and admission before the day begins.", rating: activity?.rating, reviewCount: activity?.reviewCount, provider: activity?.provider },
-        restaurant: { name: restaurantName, meal: saved.restaurant?.meal || restaurant?.meal || "Dinner", time: saved.restaurant?.time || "7:00 PM", location: saved.restaurant?.location || restaurant?.address || trip.destination, detail: saved.restaurant?.detail || restaurant?.fit || "Confirm hours, menu pricing, and any reservation requirement.", rating: restaurant?.rating, reviewCount: restaurant?.reviewCount, provider: restaurant?.provider },
+        day: savedMatches ? (saved.day || `Day ${index + 1}`) : `Day ${index + 1}`,
+        date: savedMatches ? (saved.date || date) : date,
+        title: savedMatches && saved.title ? saved.title : `${index === 0 ? "Arrive and explore" : "Explore"}: ${activityName}`,
+        detail: savedMatches && saved.detail ? saved.detail : activity?.detail || "Timing requires traveler review.",
+        activity: { name: savedActivity?.name || activityName, time: savedActivity?.time || (index === 0 ? "2:00 PM" : "10:00 AM"), location: savedActivity?.location || activity?.address || trip.destination, detail: savedActivity?.detail || activity?.fit || "Confirm timing and admission before the day begins.", rating: activity?.rating, reviewCount: activity?.reviewCount, provider: activity?.provider },
+        restaurant: { name: savedRestaurant?.name || restaurantName, meal: savedRestaurant?.meal || restaurant?.meal || "Dinner", time: savedRestaurant?.time || "7:00 PM", location: savedRestaurant?.location || restaurant?.address || trip.destination, detail: savedRestaurant?.detail || restaurant?.fit || "Confirm hours, menu pricing, and any reservation requirement.", rating: restaurant?.rating, reviewCount: restaurant?.reviewCount, provider: restaurant?.provider },
       };
     });
   }
@@ -247,7 +275,7 @@
 
   function planFromResponse(trip, response, dryRun) {
     const now = new Date().toISOString();
-    const options = (response?.options || []).map((option) => normaliseOption({ ...option, retrieved_at: option.retrieved_at || now }));
+    const options = scopeOptions(trip, (response?.options || []).map((option) => normaliseOption({ ...option, retrieved_at: option.retrieved_at || now })));
     const finalOptions = options.length ? options : sampleOptions(trip, now);
     const fallbackDraft = buildDraft(trip, finalOptions, response?.usage?.model ? `Reviewed with ${response.usage.model}; evidence remains for traveler review.` : undefined);
     const draft = response?.itinerary ? { ...fallbackDraft, ...response.itinerary, rows: buildDayRows(trip, finalOptions, Array.isArray(response.itinerary.rows) ? response.itinerary.rows : []) } : fallbackDraft;
