@@ -75,6 +75,11 @@
   function bindImageFallback(image) { if (!image || image.dataset.fallbackBound) return; image.dataset.fallbackBound = "true"; image.addEventListener("error", () => { image.hidden = true; image.parentElement?.classList.add("image-fallback"); }); }
   function imageNode(src, alt, className) { const image = el("img", className); image.src = src || fallbackMedia.categories.attraction; image.alt = alt; image.loading = "lazy"; image.decoding = "async"; bindImageFallback(image); return image; }
   function bindStaticImageFallbacks() { document.querySelectorAll("img").forEach(bindImageFallback); }
+  function bindGlobeWidget() {
+    const widget = $("#globe-widget"); if (!widget) return;
+    const stops = [{ label: "Vancouver · Canada", detail: "Sea-to-sky inspiration" }, { label: "Kyoto · Japan", detail: "Quiet lanes and temple gardens" }, { label: "Lisbon · Portugal", detail: "Sun-washed streets and long dinners" }]; let index = 0;
+    widget.addEventListener("click", () => { index = (index + 1) % stops.length; const stop = stops[index]; setText("#globe-widget-label", stop.label); setText("#globe-widget-detail", stop.detail); widget.classList.remove("is-spinning"); void widget.offsetWidth; widget.classList.add("is-spinning"); });
+  }
 
   function setDestinationFlag(details) {
     const node = $("#destination-flag"); if (!node) return;
@@ -302,8 +307,38 @@
     const list = $("#source-list"); if (!list) return; while (list.firstChild) list.removeChild(list.firstChild); const entries = data.activity || []; if (!entries.length) { list.append(el("span", "muted", "No sources checked yet.")); return; } entries.forEach((entry) => { const row = el("div", "source-row"); row.append(el("strong", "", entry.text), el("span", "", `${dateTime(entry.at)}${entry.detail ? " · " + entry.detail : ""}`)); list.append(row); }); }
 
   function renderItinerary(data, hasPlan) {
-    const node = $("#itinerary-content"); if (!node) return; while (node.firstChild) node.removeChild(node.firstChild); if (!hasPlan) { node.append(el("span", "empty-icon", "✦"), el("h3", "", "Your plan will appear here"), el("p", "", "Enter a trip request to compare options and see the evidence behind the draft.")); return; }
-    const draft = data.draft; const card = el("div", "itinerary-card"); const summary = el("div", "trip-summary"); [["Route", `${data.trip.origin} to ${data.trip.destination}`], ["Dates", `${dateOnly(data.trip.startDate)} to ${dateOnly(data.trip.endDate)}`], ["Estimate", money(draft.total)], ["Budget", money(data.trip.budget)]].forEach(([label, value]) => { const item = el("div"); item.append(el("span", "", label), el("strong", "", value)); summary.append(item); }); card.append(summary); const rows = draft.rows || []; const progress = el("div", "itinerary-progress"); progress.append(el("span", "progress-label", "Trip rhythm"), el("strong", "", `${rows.length || 0} planned day${rows.length === 1 ? "" : "s"}`)); const progressTrack = el("span", "progress-track"); progressTrack.append(el("span", "progress-fill")); progress.append(progressTrack); card.append(progress); rows.forEach((row) => { const day = el("div", "day-row"); day.append(el("span", "day-label", row.day)); const content = el("div"); content.append(el("strong", "", row.title), el("p", "", row.detail)); day.append(content); card.append(day); }); if (draft.check) { const check = el("div", "budget-check"); check.append(el("strong", "", `Budget and schedule check: ${draft.check.status}`), el("span", "", `${draft.check.budgetVariance >= 0 ? money(draft.check.budgetVariance) + " remaining" : money(Math.abs(draft.check.budgetVariance)) + " over budget"}`)); (draft.check.warnings || []).forEach((warning) => check.append(el("p", "", warning))); card.append(check); } if (draft.judgment) card.append(el("p", "judgment", draft.judgment)); if (draft.overBudget) card.append(el("p", "alert", "This draft is above the stated budget and is held for traveler approval.")); node.append(card); }
+    const node = $("#itinerary-content");
+    if (!node) return;
+    while (node.firstChild) node.removeChild(node.firstChild);
+    node.classList.toggle("empty-state", !hasPlan);
+    if (!hasPlan) {
+      node.append(el("span", "empty-icon", "✦"), el("h3", "", "Your plan will appear here"), el("p", "", "Enter a trip request to compare options and see the evidence behind the draft."));
+      return;
+    }
+
+    const trip = data.trip || {};
+    const draft = data.draft && typeof data.draft === "object" ? data.draft : {};
+    const savedRows = Array.isArray(draft.rows) ? draft.rows : Array.isArray(draft.days) ? draft.days : [];
+    const activities = (data.options || []).filter((option) => option.category === "attraction");
+    const rows = savedRows.length ? savedRows : [
+      { day: "Day 1", title: "Arrive and settle in", detail: `${trip.transport || "Travel"} arrival, ${trip.lodging || "lodging"}, and a flexible evening.` },
+      { day: "Day 2", title: activities[0]?.name || "Traveler-selected activity", detail: activities[0]?.availability || "Timing requires traveler review." },
+      { day: "Day 3", title: activities[1]?.name || "Open exploration block", detail: activities[1]?.availability || "No supported option was available." },
+    ];
+    const estimate = Number.isFinite(Number(draft.total)) ? Number(draft.total) : selectOptions(data.options).reduce((sum, option) => sum + Number(option.price || 0), 0);
+    const budget = Number(trip.budget || 0);
+    const budgetVariance = Number.isFinite(Number(draft.check?.budgetVariance)) ? Number(draft.check.budgetVariance) : budget - estimate;
+    const card = el("div", "itinerary-card");
+    const summary = el("div", "trip-summary");
+    [["Route", `${trip.origin || "Departure city"} to ${trip.destination || "Destination"}`], ["Dates", `${dateOnly(trip.startDate)} to ${dateOnly(trip.endDate)}`], ["Estimate", money(estimate)], ["Budget", money(budget)]].forEach(([label, value]) => { const item = el("div"); item.append(el("span", "", label), el("strong", "", value)); summary.append(item); });
+    card.append(summary);
+    const progress = el("div", "itinerary-progress"); progress.append(el("span", "progress-label", "Trip rhythm"), el("strong", "", `${rows.length} planned day${rows.length === 1 ? "" : "s"}`)); const progressTrack = el("span", "progress-track"); progressTrack.append(el("span", "progress-fill")); progress.append(progressTrack); card.append(progress);
+    rows.forEach((row, index) => { const day = el("div", "day-row"); day.append(el("span", "day-label", row.day || `Day ${index + 1}`)); const content = el("div"); content.append(el("strong", "", row.title || row.name || "Planned travel block"), el("p", "", row.detail || row.description || "Timing requires traveler review.")); day.append(content); card.append(day); });
+    if (draft.check || budget) { const check = el("div", "budget-check"); const status = draft.check?.status || (budgetVariance >= 0 ? "Pass with review notes" : "Pass with warnings"); check.append(el("strong", "", `Budget and schedule check: ${status}`), el("span", "", `${budgetVariance >= 0 ? money(budgetVariance) + " remaining" : money(Math.abs(budgetVariance)) + " over budget"}`)); (draft.check?.warnings || []).forEach((warning) => check.append(el("p", "", warning))); card.append(check); }
+    if (draft.judgment) card.append(el("p", "judgment", draft.judgment));
+    if (draft.overBudget || budgetVariance < 0) card.append(el("p", "alert", "This draft is above the stated budget and is held for traveler approval."));
+    node.append(card);
+  }
 
   function renderFinalPackage(data, hasPlan) {
     const panel = $("#completion-panel"); if (!panel) return; const ready = hasPlan && (data.status === "approved" || data.delivered || data.monitoring?.enabled); panel.hidden = !ready; if (!ready) return;
@@ -314,7 +349,7 @@
   }
 
   function renderDestination(data, hasPlan) {
-    const meta = $("#destination-meta"); if (!meta) return; meta.hidden = !hasPlan; const details = destinationDetails(hasPlan ? data.trip.destination : ""); setText("#hero-title", hasPlan ? `${details.city}, made easy.` : "Build a trip you can actually approve."); setText("#top-trip-label", hasPlan ? details.city : "Plan a trip"); setText("#destination-name", details.city); setText("#destination-region", details.region); setText("#destination-dates", hasPlan ? `${dateOnly(data.trip.startDate)} – ${dateOnly(data.trip.endDate)} · ${data.trip.travelers} traveler${Number(data.trip.travelers) === 1 ? "" : "s"}` : ""); setDestinationFlag(details); const heroImage = $("#hero-image"); if (heroImage) { heroImage.src = destinationMedia(hasPlan ? data.trip.destination : "Vancouver").hero; heroImage.alt = hasPlan ? `${details.city} travel landscape` : "Vancouver mountains and waterfront"; bindImageFallback(heroImage); }
+    const meta = $("#destination-meta"); if (!meta) return; meta.hidden = !hasPlan; const details = destinationDetails(hasPlan ? data.trip.destination : ""); setText("#hero-title", hasPlan ? details.city : "Find your way, beautifully."); setText("#top-trip-label", hasPlan ? details.city : "Plan a trip"); setText("#destination-name", details.city); setText("#destination-region", details.region); setText("#destination-dates", hasPlan ? `${dateOnly(data.trip.startDate)} – ${dateOnly(data.trip.endDate)} · ${data.trip.travelers} traveler${Number(data.trip.travelers) === 1 ? "" : "s"}` : ""); setDestinationFlag(details); const heroImage = $("#hero-image"); if (heroImage) { heroImage.src = destinationMedia(hasPlan ? data.trip.destination : "Vancouver").hero; heroImage.alt = hasPlan ? `${details.city} travel landscape` : "Vancouver mountains and waterfront"; bindImageFallback(heroImage); }
     const action = $("#hero-action"); if (action) action.hidden = !hasPlan;
   }
 
@@ -344,7 +379,7 @@
     const status = $("#plan-status"); if (status) { const label = !hasPlan ? "Waiting for trip" : data.paused ? "Paused" : data.dryRun ? "Preview only" : ({ held: "Needs review", approved: "Approved", changes_requested: "Changes requested", stopped: "Planning stopped" }[data.status] || data.status); status.textContent = label; status.className = "status-pill " + (data.paused ? "status-paused" : data.status === "approved" ? "status-approved" : data.status === "changes_requested" ? "status-changes" : data.status === "stopped" ? "status-paused" : data.dryRun ? "status-preview" : hasPlan ? "status-held" : ""); }
     $("#dashboard-section").hidden = !hasPlan; $("#results-panel").hidden = !hasPlan; $("#pause-button").disabled = !hasPlan || Boolean(data.dryRun) || data.status === "stopped"; $("#delete-button").disabled = !hasPlan || Boolean(data.dryRun); if ($("#pause-button")) $("#pause-button").textContent = data.paused ? "Resume trip" : "Pause trip"; const pauseState = $("#pause-state"); if (pauseState) { pauseState.textContent = data.paused ? "Paused" : "Active"; pauseState.className = "status-pill " + (data.paused ? "status-paused" : "status-approved"); }
     if (hasPlan) { renderOverview(data); renderCategories(data); renderOptions(data); renderShortlist(data); renderActivity(data); setText("#refresh-summary", data.paused ? "Held while paused" : `${staleCategories(data.options).length} categor${staleCategories(data.options).length === 1 ? "y is" : "ies are"} missing or due`); } else { setText("#refresh-summary", ""); renderActivity(data); renderShortlist(data); }
-    renderItinerary(data, hasPlan); renderFinalPackage(data, hasPlan); $("#review-actions").hidden = !hasPlan || Boolean(data.dryRun) || data.status === "approved" || data.status === "stopped"; const reviewCopy = $("#review-actions")?.previousElementSibling; if (reviewCopy) reviewCopy.textContent = data.dryRun ? "This is a dry-run preview. It cannot be approved or saved." : data.status === "stopped" ? "Planning stopped by the traveler. No itinerary was delivered." : hasPlan ? "Traveler approval is required before a major change, share, calendar write, booking, or payment." : "Create a draft to review its costs, evidence gaps, and tradeoffs.";
+    renderItinerary(data, hasPlan); renderFinalPackage(data, hasPlan); $("#review-actions").hidden = !hasPlan || Boolean(data.dryRun) || data.status === "approved" || data.status === "stopped"; const reviewCopy = $(".itinerary-panel .panel-heading .section-copy"); if (reviewCopy) reviewCopy.textContent = data.dryRun ? "This is a dry-run preview. It cannot be approved or saved." : data.status === "stopped" ? "Planning stopped by the traveler. No itinerary was delivered." : hasPlan ? "Traveler approval is required before a major change, share, calendar write, booking, or payment." : "Create a draft to review its costs, evidence gaps, and tradeoffs.";
   }
 
   function fillSample() { const sample = { destination: "Vancouver", origin: "Seattle", startDate: "2027-06-12", endDate: "2027-06-15", travelers: "2", budget: "1800", transport: "Flight", lodging: "Central hotel", interests: "food, museums, neighborhoods", constraints: "Keep one afternoon flexible." }; const form = $("#trip-form"); Object.entries(sample).forEach(([key, value]) => { if (form.elements[key]) form.elements[key].value = value; }); alertUser("Sample trip loaded. Review the fields, then create the draft."); }
@@ -361,5 +396,5 @@
     if (!config.publishableKey || !config.supabaseUrl || !window.supabase) return; const panel = $("#auth-panel"); if (!panel) return; panel.hidden = false; supabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey); const currentSession = await supabaseClient.auth.getSession(); session = currentSession.data.session; setText("#auth-state", session ? "Signed in. Live records will use this traveler’s private rows." : "Sign in with the team test traveler to save live records."); $("#auth-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const result = await supabaseClient.auth.signInWithPassword({ email: $("#auth-email").value, password: $("#auth-password").value }); if (result.error) { alertUser("Sign-in failed: " + result.error.message); return; } session = result.data.session; setText("#auth-state", "Signed in. Live records will use this traveler’s private rows."); alertUser("Signed in as the test traveler. Live saves are enabled."); });
   }
 
-  bindStaticImageFallbacks(); bindFreshControls(); bindDesignControls(); render(); setupAuth();
+  bindStaticImageFallbacks(); bindGlobeWidget(); bindFreshControls(); bindDesignControls(); render(); setupAuth();
 })();
