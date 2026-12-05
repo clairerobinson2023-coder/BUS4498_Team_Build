@@ -29,9 +29,10 @@ Travelers can view and edit their own trip preferences, itineraries, and budgets
 |---|---|---|---|---|---|
 | 1 | SerpApi | Reads Google Flights and Google Hotels results to compare flight and lodging options, prices, airlines, dates, and availability. The agent saves retrieved results so it does not repeat searches unnecessarily. | Reads from it | Public | An API key (in Supabase Secrets) |
 | 2 | Duffel | Provides made-up flight options and prices in test mode for building and testing the agent without making real bookings. | Reads from it | Public | An API key (in Supabase Secrets) |
-| 3 | Google Places API | Finds restaurants, attractions, locations, and place details for the traveler's destination. | Reads from it | Public | An API key (in Supabase Secrets) |
-| 4 | Google Calendar | Adds traveler-approved planned activities and travel reservations to the traveler's calendar to help prevent scheduling conflicts. | Writes to it | Confidential | A sign-in (OAuth) |
-| 5 | Google Sheets | Records estimated travel costs and organizes the traveler's budget for flights, lodging, transportation, and activities. | Writes to it | Confidential | A sign-in (OAuth) |
+| 3 | Google Places API | Finds restaurants, attractions, locations, map links, ratings, and review counts for the traveler's destination. | Reads from it | Public | An API key (in Supabase Secrets) |
+| 4 | Yelp Places API | Finds nearby restaurants and public review metadata as a second restaurant source. | Reads from it | Public | An API key (in Supabase Secrets) |
+| 5 | Google Calendar | Adds traveler-approved planned activities and travel reservations to the traveler's calendar to help prevent scheduling conflicts. | Writes to it | Confidential | A sign-in (OAuth) |
+| 6 | Google Sheets | Records estimated travel costs and organizes the traveler's budget for flights, lodging, transportation, and activities. | Writes to it | Confidential | A sign-in (OAuth) |
 
 ## Files people upload
 

@@ -468,3 +468,24 @@ body { background:#f7f3eb; color:#252b27; }
 @media (max-width:680px) { .globe-widget { right:22px; bottom:164px; width:205px; } .globe-art { width:53px; height:53px; } }
 .globe-widget { top:150px; bottom:auto; }
 @media (max-width:680px) { .globe-widget { top:112px; bottom:auto; } }
+
+/* Rich schedule and flight-choice details. */
+.itinerary-date { display:block; margin-top:3px; color:var(--color-muted); font-family:var(--font-data); font-size:11px; }
+.itinerary-blocks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; margin-top:14px; }
+.itinerary-block { display:grid; gap:3px; padding:12px 13px; border:1px solid var(--color-border); background:color-mix(in srgb,var(--color-surface) 92%,var(--color-primary)); }
+.itinerary-block.activity-block { border-left:3px solid var(--color-primary); }
+.itinerary-block.meal-block { border-left:3px solid var(--color-coral); }
+.itinerary-block-label { color:var(--color-primary); font-size:10px; font-weight:800; letter-spacing:.12em; text-transform:uppercase; }
+.meal-block .itinerary-block-label { color:var(--color-coral); }
+.itinerary-block strong { font-family:var(--font-display); font-size:16px; font-weight:500; }
+.itinerary-block-meta,.itinerary-block p,.day-note { color:var(--color-muted); font-size:12px; }
+.itinerary-block p { margin:2px 0 0; }
+.itinerary-rating,.place-review { color:#8d6a32; font-size:11px; font-weight:700; }
+.day-note { margin:10px 0 0; }
+.flight-schedule { display:grid; gap:7px; margin:5px 0 11px; padding:10px; border:1px solid var(--color-border); background:color-mix(in srgb,var(--color-primary) 4%,var(--color-surface)); }
+.flight-leg { display:grid; grid-template-columns:56px 1fr; gap:2px 9px; align-items:baseline; }
+.flight-leg-label { grid-row:span 2; color:var(--color-primary); font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
+.flight-leg strong { font-family:var(--font-data); font-size:12px; }
+.flight-leg-route { color:var(--color-muted); font-size:11px; }
+.place-review { margin:0 0 8px; }
+@media (max-width:680px) { .itinerary-blocks { grid-template-columns:1fr; } .flight-leg { grid-template-columns:50px 1fr; } }

@@ -30,6 +30,7 @@
   state.dismissed = Array.isArray(state.dismissed) ? state.dismissed : [];
   state.activity = Array.isArray(state.activity) ? state.activity : [];
   state.options = (state.options || []).map(normaliseOption);
+  if (state.trip && state.options.some((option) => option.sample || option.testMode)) state.options = hydrateDemoOptions(state.trip, state.options);
   let preview = null;
   let supabaseClient = null;
   let session = null;
@@ -105,7 +106,8 @@
   function alertUser(message) { const node = $("#alert"); if (!node) return; node.textContent = message || ""; node.hidden = !message; }
   function money(value) { return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(value || 0)); }
   function dateTime(value) { return value ? new Date(value).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Not available"; }
-  function dateOnly(value) { return value ? new Date(value).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "Not set"; }
+  function dateOnly(value) { if (!value) return "Not set"; const raw = String(value); const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T12:00:00`) : new Date(raw); return Number.isNaN(parsed.getTime()) ? "Not set" : parsed.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }); }
+  function tripDates(trip) { if (!trip.startDate || !trip.endDate) return []; const start = new Date(`${trip.startDate}T12:00:00`); const end = new Date(`${trip.endDate}T12:00:00`); const count = Math.max(1, Math.min(14, Math.round((end - start) / 86400000) + 1)); return Array.from({ length: count }, (_, index) => { const date = new Date(start); date.setDate(start.getDate() + index); return date.toISOString().slice(0, 10); }); }
   function safeUrl(value) { try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) ? url.href : ""; } catch (_) { return ""; } }
   function el(tag, className, text) { const node = document.createElement(tag); if (className) node.className = className; if (text != null) node.textContent = text; return node; }
   function button(label, className, handler) { const node = el("button", className, label); node.type = "button"; node.addEventListener("click", handler); return node; }
@@ -138,21 +140,44 @@
       fitScore: Number(option.fitScore || option.fit_score || 75),
       sample: Boolean(option.payload?.sample_fallback || option.sample || provider === "sample_data" || provider === "google_places"),
       testMode: Boolean(option.payload?.test_mode || provider === "duffel_test"),
+      schedule: option.schedule || option.payload?.schedule || null,
+      airline: option.airline || option.payload?.airline || "",
+      address: option.address || option.payload?.address || "",
+      mapUrl: option.map_url || option.mapUrl || option.payload?.map_url || "",
+      rating: Number(option.rating ?? option.payload?.rating ?? 0) || null,
+      reviewCount: Number(option.review_count ?? option.reviewCount ?? option.payload?.review_count ?? 0) || null,
+      meal: option.meal || option.payload?.meal || "",
     };
   }
 
+  function flightCode(value, fallback) { const known = { seattle: "SEA", vancouver: "YVR", portland: "PDX", "san francisco": "SFO", "los angeles": "LAX", "new york": "JFK", chicago: "ORD", london: "LHR", paris: "CDG", tokyo: "NRT" }; return known[String(value || "").trim().toLowerCase()] || String(value || fallback).replace(/[^a-z]/gi, "").slice(0, 3).toUpperCase() || fallback; }
+
   function sampleOptions(trip, refreshedAt = new Date().toISOString()) {
     const expiry = new Date(new Date(refreshedAt).getTime() + 6 * 60 * 60 * 1000).toISOString();
-    const budget = Number(trip.budget || 1800);
-    const make = (provider, category, externalId, name, price, detail, fit, availability, sourceUrl) => normaliseOption({ provider, category, external_id: externalId, name, estimated_price: Math.round(price), detail, fit, availability_note: availability, source_url: sourceUrl, retrieved_at: refreshedAt, expires_at: expiry, payload: { sample_fallback: provider !== "duffel_test", test_mode: provider === "duffel_test" } });
+    const budget = Number(trip.budget || 1800); const originCode = flightCode(trip.origin, "ORG"); const destinationCode = flightCode(trip.destination, "DST");
+    const make = (provider, category, externalId, name, price, detail, fit, availability, sourceUrl, metadata = {}) => normaliseOption({ provider, category, external_id: externalId, name, estimated_price: Math.round(price), detail, fit, availability_note: availability, source_url: sourceUrl, retrieved_at: refreshedAt, expires_at: expiry, payload: { sample_fallback: provider !== "duffel_test", test_mode: provider === "duffel_test", ...metadata.payload }, ...metadata });
     return [
-      make("duffel_test", "flight", "duffel-test-northstar", "Northstar Air test flight", Math.min(budget * 0.28, 520), "Made-up flight data for safe building and testing.", "Lowest travel-time tradeoff in the sample set.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode"),
+      make("duffel_test", "flight", "duffel-test-sunrise", "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "Made-up flight data for safe building and testing.", "Earliest arrival for a full first day.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
+      make("duffel_test", "flight", "duffel-test-midday", "Northstar Air · Midday", Math.min(budget * 0.31, 585), "Made-up flight data for safe building and testing.", "Balanced timing with a relaxed departure.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "11:35 AM → 12:30 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "3:10 PM → 4:00 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
+      make("duffel_test", "flight", "duffel-test-evening", "Northstar Air · Evening", Math.min(budget * 0.26, 490), "Made-up flight data for safe building and testing.", "Lowest sample fare with an evening arrival.", "Test data only; not a real offer.", "https://duffel.com/docs/guides/test-mode", { airline: "Northstar Air", schedule: { outbound: { time: "6:20 PM → 7:15 PM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "8:25 AM → 9:15 AM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } }),
       make("serpapi", "lodging", "serpapi-sample-harbor", "Harbor District Hotel", Math.min(budget * 0.34, 610), "Saved Google Hotels comparison result.", "Central location supports food and museum interests.", "Saved estimate; verify live availability before purchase.", "https://serpapi.com/"),
       make("sample_data", "transportation", "sample-city-pass", "City transit pass", Math.min(budget * 0.05, 90), "TripSync sample estimate for local transportation.", "Flexible and lower-cost than repeated rides.", "Sample estimate; route coverage needs confirmation.", ""),
-      make("google_places", "restaurant", "places-sample-food-hall", "Neighborhood food hall", 70, "Public place data shaped into a planning suggestion.", "Good match for the food interest.", "Place data is public; menu price and availability are unknown.", "https://developers.google.com/maps/documentation/places/web-service"),
-      make("google_places", "attraction", "places-museum-waterfront", "Museum and waterfront afternoon", 42, "Public place data; timing remains an estimate.", "Matches museums and neighborhoods.", "Admission should be verified at the source.", "https://developers.google.com/maps/documentation/places/web-service"),
-      make("google_places", "attraction", "places-sample-market", "Waterfront market stroll", 0, "Public place data for a low-cost flexible block.", "Keeps one afternoon open and works with a relaxed pace.", "Opening hours and events were not supplied.", "https://developers.google.com/maps/documentation/places/web-service"),
+      make("google_places", "restaurant", "places-sample-granville", "Granville Island Market", 32, "Google Places sample restaurant result near the waterfront.", "Easy first-night dinner with flexible food stalls.", "Sample place data; confirm hours and menu prices.", "https://developers.google.com/maps/documentation/places/web-service", { meal: "Dinner", address: "Granville Island, Vancouver", rating: 4.6, reviewCount: 1280, mapUrl: "https://www.google.com/maps" }),
+      make("yelp", "restaurant", "yelp-sample-published", "Published on Main", 78, "Yelp sample review result for a destination-specific dinner.", "A memorable meal for the neighborhood-focused evening.", "Sample review data; confirm a reservation directly.", "https://www.yelp.com/", { meal: "Dinner", address: "Main Street, Vancouver", rating: 4.5, reviewCount: 890, mapUrl: "https://www.yelp.com/" }),
+      make("google_places", "restaurant", "places-sample-miku", "Miku Waterfront", 64, "Google Places sample restaurant result with public review metadata.", "Waterfront setting and a polished final-night option.", "Sample place data; verify current hours and pricing.", "https://developers.google.com/maps/documentation/places/web-service", { meal: "Dinner", address: "Canada Place, Vancouver", rating: 4.4, reviewCount: 2140, mapUrl: "https://www.google.com/maps" }),
+      make("google_places", "attraction", "places-stanley-seawall", "Stanley Park seawall", 0, "Google Places sample attraction result for an easy outdoor morning.", "Adds fresh air and a low-cost neighborhood experience.", "Sample place data; check opening conditions before going.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Stanley Park, Vancouver", rating: 4.8, reviewCount: 5600, mapUrl: "https://www.google.com/maps" }),
+      make("google_places", "attraction", "places-museum-waterfront", "Museum and waterfront afternoon", 42, "Google Places sample attraction result with public review metadata.", "Matches museums and neighborhoods.", "Sample place data; admission and timing need verification.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Vancouver waterfront", rating: 4.5, reviewCount: 1830, mapUrl: "https://www.google.com/maps" }),
+      make("google_places", "attraction", "places-granville-market", "Granville Island studios", 0, "Google Places sample attraction result for a flexible market afternoon.", "Pairs naturally with local food and browsing.", "Sample place data; check opening hours.", "https://developers.google.com/maps/documentation/places/web-service", { address: "Granville Island, Vancouver", rating: 4.7, reviewCount: 4200, mapUrl: "https://www.google.com/maps" }),
+      make("google_places", "attraction", "places-capilano-lookout", "North Shore lookout", 58, "Google Places sample attraction result for a scenic day trip.", "A strong final-day view if the traveler wants more nature.", "Sample place data; transit and admission require verification.", "https://developers.google.com/maps/documentation/places/web-service", { address: "North Vancouver", rating: 4.6, reviewCount: 3100, mapUrl: "https://www.google.com/maps" }),
     ];
+  }
+
+  function hydrateDemoOptions(trip, options) {
+    const originCode = flightCode(trip.origin, "ORG"); const destinationCode = flightCode(trip.destination, "DST");
+    const hydrated = options.map((option) => option.category === "flight" && !option.schedule ? { ...option, airline: option.airline || "Northstar Air", schedule: { outbound: { time: "7:10 AM → 8:05 AM", route: `${originCode} → ${destinationCode}`, duration: "55m · nonstop" }, return: { time: "6:40 PM → 7:30 PM", route: `${destinationCode} → ${originCode}`, duration: "50m · nonstop" } } } : option);
+    const samples = sampleOptions(trip); const counts = Object.fromEntries(categories.map(([key]) => [key, hydrated.filter((option) => option.category === key).length]));
+    const additions = samples.filter((option) => !options.some((existing) => existing.id === option.id) && ((option.category === "flight" && counts.flight < 3) || (option.category === "restaurant" && counts.restaurant < 3) || (option.category === "attraction" && counts.attraction < 4)));
+    return [...hydrated, ...additions];
   }
 
   function formTrip() {
@@ -183,27 +208,28 @@
   function staleCategories(source = current().options || []) { return categories.map(([key]) => key).filter((key) => !optionsFor(key, source).some((option) => freshness(option).label !== "Refresh due")); }
   function selectOptions(source = current().options || []) { const wanted = ["flight", "lodging", "transportation", "restaurant", "attraction"]; return wanted.map((key) => optionsFor(key, source)[0]).filter(Boolean); }
 
+  function buildDayRows(trip, options, existingRows = []) {
+    const dates = tripDates(trip); const activities = options.filter((option) => option.category === "attraction"); const restaurants = options.filter((option) => option.category === "restaurant");
+    return dates.map((date, index) => {
+      const saved = existingRows[index] || {}; const activity = activities[index % Math.max(activities.length, 1)]; const restaurant = restaurants[index % Math.max(restaurants.length, 1)];
+      const activityName = saved.activity?.name || activity?.name || saved.title || "Neighborhood discovery block"; const restaurantName = saved.restaurant?.name || restaurant?.name || "Local restaurant to confirm";
+      return {
+        day: saved.day || `Day ${index + 1}`,
+        date: saved.date || date,
+        title: saved.title || `${index === 0 ? "Arrive and explore" : "Explore"}: ${activityName}`,
+        detail: saved.detail || activity?.detail || "Timing requires traveler review.",
+        activity: { name: activityName, time: saved.activity?.time || (index === 0 ? "2:00 PM" : "10:00 AM"), location: saved.activity?.location || activity?.address || trip.destination, detail: saved.activity?.detail || activity?.fit || "Confirm timing and admission before the day begins.", rating: activity?.rating, reviewCount: activity?.reviewCount, provider: activity?.provider },
+        restaurant: { name: restaurantName, meal: saved.restaurant?.meal || restaurant?.meal || "Dinner", time: saved.restaurant?.time || "7:00 PM", location: saved.restaurant?.location || restaurant?.address || trip.destination, detail: saved.restaurant?.detail || restaurant?.fit || "Confirm hours, menu pricing, and any reservation requirement.", rating: restaurant?.rating, reviewCount: restaurant?.reviewCount, provider: restaurant?.provider },
+      };
+    });
+  }
+
   function buildDraft(trip, options, judgment = "The fixed rules held this draft for traveler review.") {
-    const selected = selectOptions(options);
-    const total = selected.reduce((sum, option) => sum + option.price, 0);
-    const activities = options.filter((option) => option.category === "attraction");
-    const budget = Number(trip.budget || 0);
-    const budgetVariance = budget - total;
-    const warnings = [];
+    const selected = selectOptions(options); const total = selected.reduce((sum, option) => sum + option.price, 0); const budget = Number(trip.budget || 0); const budgetVariance = budget - total; const warnings = [];
     if (budgetVariance < 0) warnings.push(`Estimated total is ${money(Math.abs(budgetVariance))} over the stated budget.`);
-    if (!selected.some((option) => option.category === "restaurant")) warnings.push("No supported food option was available for this draft.");
-    warnings.push("Activity times and availability need traveler verification before the trip.");
-    return {
-      total,
-      overBudget: total > Number(trip.budget),
-      check: { status: warnings.length > 1 || budgetVariance < 0 ? "Pass with warnings" : "Pass", budgetVariance, warnings },
-      judgment,
-      rows: [
-        { day: "Day 1", title: "Arrive and settle in", detail: `${trip.transport || "Travel"} arrival, ${trip.lodging || "lodging"}, and a flexible evening.` },
-        { day: "Day 2", title: activities[0]?.name || "Traveler-selected activity", detail: activities[0]?.availability || "Timing requires traveler review." },
-        { day: "Day 3", title: activities[1]?.name || "Open exploration block", detail: activities[1]?.availability || "No supported option was available." },
-      ],
-    };
+    if (!options.some((option) => option.category === "restaurant")) warnings.push("No supported food option was available for this draft.");
+    warnings.push("Activity times, restaurant hours, and availability need traveler verification before the trip.");
+    return { total, overBudget: total > budget, check: { status: warnings.length > 1 || budgetVariance < 0 ? "Pass with warnings" : "Pass", budgetVariance, warnings }, judgment, rows: buildDayRows(trip, options) };
   }
 
   function addActivity(text, detail = "") {
@@ -224,7 +250,7 @@
     const options = (response?.options || []).map((option) => normaliseOption({ ...option, retrieved_at: option.retrieved_at || now }));
     const finalOptions = options.length ? options : sampleOptions(trip, now);
     const fallbackDraft = buildDraft(trip, finalOptions, response?.usage?.model ? `Reviewed with ${response.usage.model}; evidence remains for traveler review.` : undefined);
-    const draft = response?.itinerary || fallbackDraft;
+    const draft = response?.itinerary ? { ...fallbackDraft, ...response.itinerary, rows: buildDayRows(trip, finalOptions, Array.isArray(response.itinerary.rows) ? response.itinerary.rows : []) } : fallbackDraft;
     if (!draft.check) draft.check = fallbackDraft.check;
     return { trip, options: finalOptions, draft, status: response?.status || "held", refreshCount: 1, paused: false, lastRunAt: now, dryRun: Boolean(dryRun), tripId: response?.trip_id || null, dismissed: [], shortlist: [], activity: [{ at: now, text: dryRun ? "Previewed a proposed research set" : "Created a draft itinerary", detail: "refresh-travel-options Skill checked saved results first; unconfigured providers use labeled sample data." }] };
   }
@@ -291,9 +317,11 @@
     options.forEach((option) => {
       const card = el("article", "option-card"); const visual = el("div", "option-visual"); visual.append(imageNode(destinationMedia(data.trip.destination).categories[option.category], `${option.name} in ${data.trip.destination}`, "option-photo")); card.append(visual); const top = el("div", "option-top"); top.append(el("span", "option-category", categoryNames[option.category]), el("span", "freshness-badge " + freshness(option).className, freshness(option).label)); card.append(top, el("h3", "", option.name));
       const price = el("strong", "option-price", option.price ? `${money(option.price)} estimated` : "Price not supplied"); card.append(price, el("p", "option-fit", option.fit));
+      if (option.category === "flight" && option.schedule) { const schedule = el("div", "flight-schedule"); [["Outbound", option.schedule.outbound], ["Return", option.schedule.return]].forEach(([label, leg]) => { if (!leg) return; const row = el("div", "flight-leg"); row.append(el("span", "flight-leg-label", label), el("strong", "", leg.time || "Time not supplied"), el("span", "flight-leg-route", `${leg.route || "Route to be confirmed"} · ${leg.duration || "Duration not supplied"}`)); schedule.append(row); }); card.append(schedule); }
+      if (option.rating) card.append(el("p", "place-review", `${option.rating.toFixed(1)} ★ · ${option.reviewCount ? option.reviewCount.toLocaleString() + " reviews" : "public reviews"} · ${option.provider === "yelp" ? "Yelp" : "Google Places"}`));
       const evidence = el("dl", "option-evidence"); [["Source", option.provider === "duffel_test" ? "Duffel test mode" : option.provider === "sample_data" ? "TripSync sample data" : option.provider], ["Source ID", option.externalId || "Unavailable"], ["Retrieved", dateTime(option.retrievedAt)], ["Expires", dateTime(option.expiresAt)], ["Availability", option.availability]].forEach(([term, value]) => { evidence.append(el("dt", "", term), el("dd", "", value)); }); card.append(evidence, el("p", "option-detail", option.detail));
       const links = el("div", "option-links"); const url = safeUrl(option.sourceUrl); if (url) { const link = el("a", "text-button", "View source"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; links.append(link); } else links.append(el("span", "muted", "Source link unavailable"));
-      const saved = (data.shortlist || []).includes(option.id); links.append(button(saved ? "Saved to shortlist" : "Save to shortlist", saved ? "secondary-button is-saved" : "secondary-button", () => toggleShortlist(option.id))); links.append(button("Remove", "text-button", () => dismiss(option.id))); card.append(links); grid.append(card);
+      const saved = (data.shortlist || []).includes(option.id); const chooseLabel = option.category === "flight" ? (saved ? "Flight chosen" : "Choose this flight") : (saved ? "Saved to shortlist" : "Save to shortlist"); links.append(button(chooseLabel, saved ? "secondary-button is-saved" : "secondary-button", () => toggleShortlist(option.id))); links.append(button("Remove", "text-button", () => dismiss(option.id))); card.append(links); grid.append(card);
     });
   }
 
@@ -319,12 +347,7 @@
     const trip = data.trip || {};
     const draft = data.draft && typeof data.draft === "object" ? data.draft : {};
     const savedRows = Array.isArray(draft.rows) ? draft.rows : Array.isArray(draft.days) ? draft.days : [];
-    const activities = (data.options || []).filter((option) => option.category === "attraction");
-    const rows = savedRows.length ? savedRows : [
-      { day: "Day 1", title: "Arrive and settle in", detail: `${trip.transport || "Travel"} arrival, ${trip.lodging || "lodging"}, and a flexible evening.` },
-      { day: "Day 2", title: activities[0]?.name || "Traveler-selected activity", detail: activities[0]?.availability || "Timing requires traveler review." },
-      { day: "Day 3", title: activities[1]?.name || "Open exploration block", detail: activities[1]?.availability || "No supported option was available." },
-    ];
+    const rows = buildDayRows(trip, data.options || [], savedRows);
     const estimate = Number.isFinite(Number(draft.total)) ? Number(draft.total) : selectOptions(data.options).reduce((sum, option) => sum + Number(option.price || 0), 0);
     const budget = Number(trip.budget || 0);
     const budgetVariance = Number.isFinite(Number(draft.check?.budgetVariance)) ? Number(draft.check.budgetVariance) : budget - estimate;
@@ -333,7 +356,7 @@
     [["Route", `${trip.origin || "Departure city"} to ${trip.destination || "Destination"}`], ["Dates", `${dateOnly(trip.startDate)} to ${dateOnly(trip.endDate)}`], ["Estimate", money(estimate)], ["Budget", money(budget)]].forEach(([label, value]) => { const item = el("div"); item.append(el("span", "", label), el("strong", "", value)); summary.append(item); });
     card.append(summary);
     const progress = el("div", "itinerary-progress"); progress.append(el("span", "progress-label", "Trip rhythm"), el("strong", "", `${rows.length} planned day${rows.length === 1 ? "" : "s"}`)); const progressTrack = el("span", "progress-track"); progressTrack.append(el("span", "progress-fill")); progress.append(progressTrack); card.append(progress);
-    rows.forEach((row, index) => { const day = el("div", "day-row"); day.append(el("span", "day-label", row.day || `Day ${index + 1}`)); const content = el("div"); content.append(el("strong", "", row.title || row.name || "Planned travel block"), el("p", "", row.detail || row.description || "Timing requires traveler review.")); day.append(content); card.append(day); });
+    rows.forEach((row, index) => { const day = el("div", "day-row"); day.append(el("span", "day-label", row.day || `Day ${index + 1}`)); const content = el("div"); content.append(el("strong", "", row.title || row.name || "Planned travel block"), el("span", "itinerary-date", dateOnly(row.date))); const blocks = el("div", "itinerary-blocks"); [["Do", row.activity, "activity-block"], [row.restaurant?.meal || "Eat", row.restaurant, "meal-block"]].forEach(([label, item, className]) => { if (!item) return; const block = el("div", `itinerary-block ${className}`); block.append(el("span", "itinerary-block-label", label), el("strong", "", item.name || "Place to confirm"), el("span", "itinerary-block-meta", `${item.time || "Time to confirm"} · ${item.location || trip.destination || "Area to confirm"}`), el("p", "", item.detail || "Confirm hours and availability.")); if (item.rating) block.append(el("span", "itinerary-rating", `${Number(item.rating).toFixed(1)} ★${item.reviewCount ? ` · ${Number(item.reviewCount).toLocaleString()} reviews` : ""}`)); blocks.append(block); }); content.append(blocks, el("p", "day-note", row.detail || "Timing requires traveler review.")); day.append(content); card.append(day); });
     if (draft.check || budget) { const check = el("div", "budget-check"); const status = draft.check?.status || (budgetVariance >= 0 ? "Pass with review notes" : "Pass with warnings"); check.append(el("strong", "", `Budget and schedule check: ${status}`), el("span", "", `${budgetVariance >= 0 ? money(budgetVariance) + " remaining" : money(Math.abs(budgetVariance)) + " over budget"}`)); (draft.check?.warnings || []).forEach((warning) => check.append(el("p", "", warning))); card.append(check); }
     if (draft.judgment) card.append(el("p", "judgment", draft.judgment));
     if (draft.overBudget || budgetVariance < 0) card.append(el("p", "alert", "This draft is above the stated budget and is held for traveler approval."));
