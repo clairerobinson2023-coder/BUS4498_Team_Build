@@ -9,53 +9,46 @@
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="#top" aria-label="TripSync home">
-        <span class="brand-mark">TS</span>
-        <span>TripSync</span>
-      </a>
-      <div class="topbar-meta">
-        <span id="mode-badge" class="badge badge-demo">Demo mode</span>
-        <span class="owner-label">Travel planning with a human in control</span>
-      </div>
+      <a class="brand" href="#top" aria-label="TripSync home"><span class="brand-mark">TS</span><span>TripSync</span></a>
+      <nav class="topbar-nav" aria-label="Primary navigation"><a href="#planner-section">Plan</a><a href="#dashboard-section">Explore</a><a href="#memory-section">Memory</a></nav>
+      <div class="topbar-meta"><span id="top-trip-label" class="top-trip-label">Plan a trip</span><span id="mode-badge" class="badge badge-demo">Demo mode</span><span class="owner-label">Human-led planning</span></div>
     </header>
 
     <main id="top" class="page-shell">
       <section class="hero">
-        <div>
-          <p class="eyebrow">Trip planning, in one calm workspace</p>
-          <h1>Build a trip you can actually approve.</h1>
-          <p class="hero-copy">TripSync compares travel options, keeps estimated costs visible, remembers the latest plan, and pauses before a major change, a share, or a booking-like action.</p>
+        <div class="hero-copy-block"><p class="eyebrow">A calmer way to go</p><h1 id="hero-title">Build a trip you can actually <em>approve.</em></h1><p class="hero-copy">TripSync turns scattered travel research into one beautiful, budget-aware plan—with the traveler in control of every meaningful decision.</p><div id="destination-meta" class="destination-meta" hidden><span id="destination-flag" class="destination-flag" role="img" aria-label="Destination map fallback">◎</span><div><strong id="destination-name">Your destination</strong><span id="destination-region">Country details appear here</span></div><span class="destination-route" aria-hidden="true">→</span><span id="destination-dates">Dates and travelers appear here</span></div></div>
+        <div class="hero-side"><div class="hero-image-wrap"><img id="hero-image" src="https://images.unsplash.com/photo-1559511260-66a654ae982a?auto=format&amp;fit=crop&amp;w=1200&amp;q=85" alt="Vancouver mountains and waterfront" /><span class="image-credit">Photo imagery via Unsplash</span></div><div class="hero-orbit" aria-hidden="true"><span class="hero-globe">◎</span><span class="hero-spark spark-one">✦</span><span class="hero-spark spark-two">✧</span><i></i><b></b></div><div class="hero-note"><span class="note-dot"></span><span><strong>Human in the loop.</strong> Nothing is booked or paid for here.</span></div><button id="hero-action" class="secondary-button" type="button" hidden>View trip options</button></div>
+      </section>
+
+      <nav id="trip-nav" class="trip-nav" aria-label="Trip sections" hidden>
+        <a class="nav-tab is-selected" href="#dashboard-section" data-section="overview">Overview</a>
+        <a class="nav-tab" href="#results-panel" data-category="flight">Flights</a>
+        <a class="nav-tab" href="#results-panel" data-category="lodging">Stays</a>
+        <a class="nav-tab" href="#results-panel" data-category="transportation">Getting around</a>
+        <a class="nav-tab" href="#results-panel" data-category="restaurant">Food</a>
+        <a class="nav-tab" href="#results-panel" data-category="attraction">Things to do</a>
+      </nav>
+
+      <section class="inspiration-section" aria-labelledby="inspiration-heading">
+        <div class="section-banner inspiration-heading"><div><p class="eyebrow">A little inspiration</p><h2 id="inspiration-heading">Where will the story take you?</h2><p class="section-copy">Start with a feeling. TripSync will help you turn it into a plan.</p></div><a class="text-button" href="#planner-section">Plan a trip</a></div>
+        <div class="inspiration-grid">
+          <article class="destination-card destination-card-wide"><div class="destination-card-image"><img src="https://images.unsplash.com/photo-1559511260-66a654ae982a?auto=format&amp;fit=crop&amp;w=1200&amp;q=82" alt="Vancouver waterfront and mountains" loading="lazy" /><span class="destination-card-badge">Canada</span></div><div class="destination-card-copy"><h3>Vancouver</h3><p>Sea-to-sky views, neighborhood cafés, and an easy pace.</p><a href="#planner-section" class="text-button">Explore the feeling</a></div></article>
+          <article class="destination-card"><div class="destination-card-image"><img src="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&amp;fit=crop&amp;w=900&amp;q=82" alt="Traditional Kyoto street and temple" loading="lazy" /><span class="destination-card-badge">Japan</span></div><div class="destination-card-copy"><h3>Kyoto</h3><p>Quiet lanes, temple gardens, and beautiful everyday rituals.</p><a href="#planner-section" class="text-button">Explore the feeling</a></div></article>
+          <article class="destination-card"><div class="destination-card-image"><img src="https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&amp;fit=crop&amp;w=900&amp;q=82" alt="Lisbon street with warm architecture" loading="lazy" /><span class="destination-card-badge">Portugal</span></div><div class="destination-card-copy"><h3>Lisbon</h3><p>Sun-washed streets, tiled façades, and long dinners.</p><a href="#planner-section" class="text-button">Explore the feeling</a></div></article>
         </div>
-        <div class="hero-note">
-          <span class="note-dot"></span>
-          <span>Nothing is booked or paid for by TripSync.</span>
-        </div>
+        <p class="image-license">Destination imagery from <a href="https://unsplash.com/license" target="_blank" rel="noopener noreferrer">Unsplash</a>; images include a visual fallback if a remote photo is unavailable.</p>
       </section>
 
       <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
-
-      <section class="workflow-panel" aria-labelledby="workflow-heading">
-        <div class="panel-heading"><div><p class="eyebrow">Use-case workflow</p><h2 id="workflow-heading">TripSync works in nine reviewable steps</h2></div><span id="workflow-status" class="small-note">Waiting for trip requirements</span></div>
-        <ol id="workflow-steps" class="workflow-steps"></ol>
-      </section>
 
       <section id="auth-panel" class="auth-panel" hidden>
         <div><p class="eyebrow">Live Supabase mode</p><strong id="auth-state">Sign in with the team test traveler to save live records.</strong></div>
         <form id="auth-form" class="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="username" required /></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" required /></label><button class="secondary-button" type="submit">Sign in</button></form>
       </section>
 
-      <section class="stats" aria-label="TripSync safeguards">
-        <article class="stat-card"><span class="stat-label">Refreshes today</span><strong id="refresh-stat">0 of 10</strong><span>only stale or missing categories are checked</span></article>
-        <article class="stat-card"><span class="stat-label">Saved shortlist</span><strong id="shortlist-stat">0</strong><span>recommendations, never bookings</span></article>
-        <article class="stat-card"><span class="stat-label">Budget view</span><strong id="budget-stat">$0</strong><span>estimated, not a guarantee</span></article>
-      </section>
-
-      <section class="workspace">
+      <section id="planner-section" class="planner-layout">
         <article class="panel form-panel">
-          <div class="panel-heading">
-            <div><p class="eyebrow">Start a planning run</p><h2>Tell us about the trip</h2></div>
-            <button id="sample-button" class="text-button" type="button">Load sample</button>
-          </div>
+          <div class="panel-heading"><div><p class="eyebrow">01 · Set the scene</p><h2>Tell us about the trip</h2><p class="section-copy">Start with the essentials. You can refine the feeling of the trip as you go.</p></div><button id="sample-button" class="text-button" type="button">Load sample</button></div>
           <form id="trip-form">
             <div class="field-grid">
               <label>Destination<input name="destination" autocomplete="country-name" placeholder="e.g., Vancouver" required /></label>
@@ -79,8 +72,12 @@
           </form>
         </article>
 
+        <aside class="planning-aside"><div class="aside-card aside-card-dark"><span class="aside-icon" aria-hidden="true">◎</span><p class="eyebrow">The TripSync promise</p><h2>Make space for the good parts.</h2><p>We keep the research organized, the tradeoffs visible, and the final call yours.</p><div class="aside-rule"></div><span class="aside-caption">Compare · curate · approve</span></div><div class="aside-card aside-card-light"><div class="aside-card-top"><span class="eyebrow">Small details, big difference</span><span aria-hidden="true">✦</span></div><p>Tell us your pace, preferences, and must-haves. TripSync learns the shape of a great trip—not just a list of places.</p></div></aside>
+      </section>
+
+      <section class="workspace-section">
         <article class="panel itinerary-panel">
-          <div class="panel-heading"><div><p class="eyebrow">Your workspace</p><h2>Draft itinerary</h2></div><span id="plan-status" class="status-pill">Waiting for trip</span></div>
+          <div class="panel-heading"><div><p class="eyebrow">02 · Shape the story</p><h2>Draft itinerary</h2><p class="section-copy">Review the rhythm of the trip before you choose what stays.</p></div><span id="plan-status" class="status-pill">Waiting for trip</span></div>
           <div id="itinerary-content" class="empty-state"><span class="empty-icon">✦</span><h3>Your plan will appear here</h3><p>Enter a trip request to compare options and see the evidence behind the draft.</p></div>
           <div id="review-actions" class="review-actions" hidden>
             <div><strong>Human checkpoint</strong><span>Review the draft before it becomes approved.</span></div>
@@ -90,30 +87,27 @@
       </section>
 
       <section id="dashboard-section" class="panel dashboard-section" aria-labelledby="dashboard-heading" hidden>
-        <div class="panel-heading"><div><p class="eyebrow">Your trip at a glance</p><h2 id="dashboard-heading">Fresh options</h2></div><span id="pause-state" class="status-pill">Active</span></div>
+        <div class="section-banner"><div><p class="eyebrow">03 · Curate the details</p><h2 id="dashboard-heading">Fresh options for your trip</h2><p class="section-copy">A quick view of every category, so you can spend your attention where it matters.</p></div><span id="pause-state" class="status-pill">Active</span></div>
         <div id="trip-overview" class="trip-overview"></div>
         <div class="dashboard-actions"><button id="refresh-button" class="primary-button" type="button">Refresh what’s out of date</button><span id="refresh-summary" class="small-note"></span></div>
         <div id="category-grid" class="category-grid"></div>
       </section>
 
       <section id="results-panel" class="panel results-panel" aria-labelledby="results-heading" hidden>
-        <div class="panel-heading results-heading"><div><p class="eyebrow">Compare and shortlist</p><h2 id="results-heading">Travel options</h2><p class="section-copy">Save an option for planning or open its source. Saving is not a booking.</p></div><div class="control-row"><label>Category<select id="category-filter"><option value="all">All categories</option><option value="flight">Flights</option><option value="lodging">Stays</option><option value="transportation">Getting around</option><option value="restaurant">Food</option><option value="attraction">Things to do</option></select></label><label>Sort by<select id="sort-select"><option value="fit">Best fit</option><option value="price">Lowest estimated cost</option><option value="recent">Most recently retrieved</option></select></label></div></div>
+        <div class="panel-heading results-heading"><div><p class="eyebrow">04 · Choose your favorites</p><h2 id="results-heading">Travel options</h2><p class="section-copy">Save an option for planning or open its source. Saving is never a booking.</p></div><div class="control-row"><label>Category<select id="category-filter"><option value="all">All categories</option><option value="flight">Flights</option><option value="lodging">Stays</option><option value="transportation">Getting around</option><option value="restaurant">Food</option><option value="attraction">Things to do</option></select></label><label>Sort by<select id="sort-select"><option value="fit">Best fit</option><option value="price">Lowest estimated cost</option><option value="recent">Most recently retrieved</option></select></label></div></div>
         <div id="options-grid" class="options-grid"></div>
         <div id="results-empty" class="empty-inline" hidden>No options match this filter yet. Try refreshing the category.</div>
       </section>
 
-      <section class="panel shortlist-panel" aria-labelledby="shortlist-heading">
-        <div class="panel-heading"><div><p class="eyebrow">Saved choices</p><h2 id="shortlist-heading">Your shortlist</h2></div><span id="shortlist-count" class="count-badge">0</span></div>
-        <div id="shortlist-list" class="shortlist-list"><span class="muted">Save an option to compare it here.</span></div>
-      </section>
+      <section class="decision-grid"><section class="panel shortlist-panel" aria-labelledby="shortlist-heading"><div class="panel-heading"><div><p class="eyebrow">Your edit desk</p><h2 id="shortlist-heading">Shortlist</h2><p class="section-copy">The pieces you are considering for the final plan.</p></div><span id="shortlist-count" class="count-badge">0</span></div><div id="shortlist-list" class="shortlist-list"><span class="muted">Save an option to compare it here.</span></div></section><article class="panel source-panel"><div class="panel-heading"><div><p class="eyebrow">Proof, not noise</p><h2>Source trail</h2><p class="section-copy">A quiet record of what TripSync checked.</p></div><span class="source-seal" aria-hidden="true">✦</span></div><div id="source-list" class="source-list"><span class="muted">No sources checked yet.</span></div><button id="legacy-refresh-button" class="secondary-button full-width" type="button" disabled hidden>Refresh saved options</button></article></section>
 
       <section id="completion-panel" class="panel completion-panel" aria-labelledby="completion-heading" hidden>
-        <div class="panel-heading"><div><p class="eyebrow">T8 + T9 completion</p><h2 id="completion-heading">Finish the approved trip</h2></div><span id="completion-status" class="status-pill">Approval required</span></div>
+        <div class="panel-heading"><div><p class="eyebrow">Finish the approved trip</p><h2 id="completion-heading">Your final travel plan</h2></div><span id="completion-status" class="status-pill">Approval required</span></div>
         <div id="delivery-copy" class="completion-copy">Approve the draft first. TripSync will then format the final itinerary without booking or purchasing anything.</div>
         <div id="final-package" class="final-package" hidden></div>
         <div class="completion-actions"><button id="deliver-button" class="primary-button" type="button" disabled>Deliver final itinerary</button></div>
         <form id="monitoring-form" class="monitoring-form" hidden>
-          <div class="section-heading"><div><p class="eyebrow">T9 remember</p><h3>Configure change monitoring</h3></div><span class="small-note">Saved only after you submit</span></div>
+          <div class="section-heading"><div><p class="eyebrow">Stay in the know</p><h3>Choose what to watch</h3></div><span class="small-note">Saved only after you submit</span></div>
           <p class="section-copy">Choose what TripSync may check later. It will report meaningful price, availability, or schedule changes; it will not replace the approved plan automatically.</p>
           <fieldset><legend>Monitor categories</legend><div class="monitoring-checks"><label><input type="checkbox" name="monitorCategory" value="flight" checked /> Flights</label><label><input type="checkbox" name="monitorCategory" value="lodging" checked /> Stays</label><label><input type="checkbox" name="monitorCategory" value="transportation" /> Getting around</label><label><input type="checkbox" name="monitorCategory" value="restaurant" /> Food</label><label><input type="checkbox" name="monitorCategory" value="attraction" checked /> Things to do</label></div></fieldset>
           <div class="field-grid"><label>Alert above price change (USD)<input name="monitorAmount" type="number" min="0" step="1" value="50" required /></label><label>Alert above schedule change (minutes)<input name="monitorMinutes" type="number" min="0" step="5" value="30" required /></label><label>Monitor until<input name="monitorUntil" type="date" required /></label></div>
@@ -121,21 +115,15 @@
         </form>
       </section>
 
-      <section class="lower-grid">
-        <article class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">Source trail</p><h2>What TripSync checked</h2></div></div>
-          <div id="source-list" class="source-list"><span class="muted">No sources checked yet.</span></div>
-          <button id="legacy-refresh-button" class="secondary-button full-width" type="button" disabled hidden>Refresh saved options</button>
-        </article>
-        <article class="panel">
-          <div class="panel-heading"><div><p class="eyebrow">Memory</p><h2>What carries forward</h2></div><span class="memory-icon">↺</span></div>
+      <section id="memory-section" class="memory-grid"><article class="panel memory-panel">
+          <div class="panel-heading"><div><p class="eyebrow">The thoughtful layer</p><h2>What carries forward</h2></div><span class="memory-icon">↺</span></div>
           <p id="memory-copy" class="memory-copy">No previous trip is saved in this browser yet.</p>
           <div class="settings-actions"><button id="pause-button" class="secondary-button" type="button" disabled>Pause trip</button><button id="delete-button" class="text-button danger-button" type="button" disabled>Delete trip</button></div>
           <p class="privacy-note"><strong>Privacy note</strong> TripSync stores only trip-planning details. No payment data, card data, provider passwords, or unnecessary traveler information is requested or sent.</p>
           <div class="memory-list"><div><span class="memory-key">Within this run</span><span>Requirements, options, freshness, shortlist, and review status.</span></div><div><span class="memory-key">Across sessions</span><span>Last saved trip and its review state in this browser.</span></div></div>
+          <details class="customization"><summary>Customize your space</summary><div class="customization-grid"><label>Theme<select id="theme-choice"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label><label>Accent<select id="accent-choice"><option value="forest">Emerald</option><option value="ocean">Ocean</option><option value="coral">Coral</option><option value="lavender">Lavender</option><option value="sunset">Sunset</option></select></label><label>Typography<select id="font-choice"><option value="editorial">Editorial serif</option><option value="classic">Classic bookish</option><option value="modern">Modern sans</option><option value="playful">Playful rounded</option></select></label><label>Decoration<select id="decoration-choice"><option value="balanced">Balanced</option><option value="minimal">Minimal</option><option value="playful">Playful</option></select></label></div><label class="check-row"><input id="motion-choice" type="checkbox" /> <span><strong>Reduce optional motion</strong><small>Keep transitions calm even when the device allows motion.</small></span></label><button id="reset-preferences" class="text-button" type="button">Reset to default</button></details>
           <button id="reset-button" class="text-button" type="button">Reset demo memory</button>
-        </article>
-      </section>
+        </article><aside class="memory-quote"><span class="quote-mark">“</span><p>Good travel planning should feel like a beginning, not another thing to manage.</p><span class="quote-caption">TripSync, for the curious and careful traveler.</span></aside></section>
 
       <footer class="footer"><span>TripSync Travel Planning Agent</span><span>Demo data only. Verify live prices before booking elsewhere.</span></footer>
     </main>
