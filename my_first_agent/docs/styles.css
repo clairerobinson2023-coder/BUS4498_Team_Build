@@ -499,6 +499,8 @@ body { background:#f7f3eb; color:#252b27; }
 .flight-leg-label { grid-row:span 2; color:var(--color-primary); font-size:10px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; }
 .flight-leg strong { font-family:var(--font-data); font-size:12px; }
 .flight-leg-route { color:var(--color-muted); font-size:11px; }
+.flight-leg-airports { grid-column:2; color:var(--color-muted); font-size:10px; line-height:1.35; }
+.flight-price-delta { margin:0 0 8px; color:var(--color-primary); font-size:11px; font-weight:800; }
 .place-review { margin:0 0 8px; }
 @media (max-width:680px) { .itinerary-blocks { grid-template-columns:1fr; } .flight-leg { grid-template-columns:50px 1fr; } }
 @media (max-width:760px) { .activity-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -82,6 +82,11 @@ function validateTrip(trip: Trip): string[] {
   return reasons;
 }
 
+function airportName(city: string | undefined, code: string): string {
+  const known: Record<string, string> = { SEA: "Seattle–Tacoma International Airport", YVR: "Vancouver International Airport", LAX: "Los Angeles International Airport", PDX: "Portland International Airport", SFO: "San Francisco International Airport", JFK: "John F. Kennedy International Airport", SAN: "San Diego International Airport", AUS: "Austin–Bergstrom International Airport", ORD: "O'Hare International Airport", MIA: "Miami International Airport", KIX: "Kansai International Airport", LIS: "Humberto Delgado Airport", CDG: "Charles de Gaulle Airport", LHR: "Heathrow Airport", FCO: "Leonardo da Vinci–Fiumicino Airport", BCN: "Barcelona–El Prat Airport", MEX: "Mexico City International Airport", SYD: "Sydney Kingsford Smith Airport" };
+  return known[code] || `${city || "Destination"} airport`;
+}
+
 type DestinationProfile = {
   city: string;
   airport: string;
@@ -159,19 +164,52 @@ function sampleOptions(trip: Trip): Option[] {
   const expiry = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
   const origin = String(trip.origin || "Origin").slice(0, 3).toUpperCase();
   const destination = profile.airport;
+  const originAirport = airportName(trip.origin, origin);
+  const destinationAirport = airportName(profile.city, destination);
   const slug = profile.city.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "destination";
-  const flight = (id: string, name: string, price: number, outbound: string, inbound: string) => ({ provider: "duffel_test", category: "flight" as const, external_id: id, name, estimated_price: Math.round(price), currency: "USD", source_url: "https://duffel.com/docs/guides/test-mode", availability_note: "Made-up test data; not a real offer.", payload: { test_mode: true, destination: profile.city, airline: "Northstar Air", schedule: { outbound: { time: outbound, route: `${origin} → ${destination}`, duration: "55m · nonstop" }, return: { time: inbound, route: `${destination} → ${origin}`, duration: "50m · nonstop" } } }, expires_at: expiry });
+  const flight = (id: string, name: string, price: number, outbound: string, inbound: string) => ({ provider: "duffel_test", category: "flight" as const, external_id: id, name, estimated_price: Math.round(price), currency: "USD", source_url: "https://duffel.com/docs/guides/test-mode", availability_note: "Made-up test data; not a real offer.", payload: { test_mode: true, destination: profile.city, airline: "Northstar Air", schedule: { outbound: { time: outbound, route: `${origin} → ${destination}`, from: `${origin} · ${originAirport}`, to: `${destination} · ${destinationAirport}`, duration: "55m · nonstop" }, return: { time: inbound, route: `${destination} → ${origin}`, from: `${destination} · ${destinationAirport}`, to: `${origin} · ${originAirport}`, duration: "50m · nonstop" } } }, expires_at: expiry });
   const restaurant = (provider: string, id: string, name: string, price: number, address: string, rating: number, review_count: number, source_url: string) => ({ provider, category: "restaurant" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url, availability_note: "Sample result; verify hours, menu pricing, and reservation availability.", payload: { sample_fallback: true, destination: profile.city, meal: "Dinner", address, rating, review_count, map_url: source_url } as Record<string, unknown>, expires_at: expiry });
   const attraction = (id: string, name: string, price: number, address: string, rating: number, review_count: number) => ({ provider: "google_places", category: "attraction" as const, external_id: id, name, estimated_price: price, currency: "USD", source_url: "https://developers.google.com/maps/documentation/places/web-service", availability_note: "Sample place data; verify admission, hours, and timing.", payload: { sample_fallback: true, destination: profile.city, address, rating, review_count, map_url: "https://www.google.com/maps" } as Record<string, unknown>, expires_at: expiry });
   return [
     flight(`duffel-test-${slug}-sunrise`, "Northstar Air · Sunrise", Math.min(budget * 0.28, 520), "7:10 AM → 8:05 AM", "6:40 PM → 7:30 PM"),
     flight(`duffel-test-${slug}-midday`, "Northstar Air · Midday", Math.min(budget * 0.31, 585), "11:35 AM → 12:30 PM", "3:10 PM → 4:00 PM"),
     flight(`duffel-test-${slug}-evening`, "Northstar Air · Evening", Math.min(budget * 0.26, 490), "6:20 PM → 7:15 PM", "8:25 AM → 9:15 AM"),
-    { provider: "serpapi", category: "lodging", external_id: `serpapi-sample-${slug}-hotel`, name: `${profile.city} central hotel`, estimated_price: Math.round(Math.min(budget * 0.34, 540)), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Saved comparison result; verify before purchase.", payload: { sample_fallback: true, destination: profile.city, address: `${profile.neighborhoods[0]}, ${profile.city}` }, expires_at: expiry },
-    { provider: "sample_data", category: "transportation", external_id: `sample-${slug}-city-pass`, name: `${profile.city} transit pass`, estimated_price: Math.round(Math.min(budget * 0.05, 90)), currency: "USD", source_url: null, availability_note: "Sample estimate; route coverage needs confirmation.", payload: { sample_fallback: true, destination: profile.city }, expires_at: expiry },
+    ...[
+      [`${profile.city} central hotel`, `${profile.neighborhoods[0]}, ${profile.city}`, 0.34, 540],
+      [`${profile.city} boutique stay`, `${profile.neighborhoods[1]}, ${profile.city}`, 0.39, 620],
+      [`${profile.city} neighborhood guesthouse`, `${profile.neighborhoods[2]}, ${profile.city}`, 0.27, 460],
+    ].map(([name, address, ratio, cap], index) => ({ provider: "serpapi", category: "lodging" as const, external_id: `serpapi-sample-${slug}-hotel-${index + 1}`, name: String(name), estimated_price: Math.round(Math.min(budget * Number(ratio), Number(cap))), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Saved comparison result; verify before purchase.", payload: { sample_fallback: true, destination: profile.city, address: String(address) }, expires_at: expiry })),
+    ...[
+      [`${profile.city} transit day pass`, Math.min(budget * 0.05, 90), "Public transit coverage varies by route; verify the current pass rules."],
+      [`${profile.city} airport transfer`, Math.min(budget * 0.12, 180), "Sample airport transfer estimate; confirm pickup details before travel."],
+      [`${profile.city} bike-share day pass`, Math.min(budget * 0.04, 55), "Sample bike-share estimate; confirm station availability and local rules."],
+    ].map(([name, price, detail], index) => ({ provider: "sample_data", category: "transportation" as const, external_id: `sample-${slug}-transport-${index + 1}`, name: String(name), estimated_price: Math.round(Number(price)), currency: "USD", source_url: null, availability_note: String(detail), payload: { sample_fallback: true, destination: profile.city }, expires_at: expiry })),
     ...profile.restaurants.map((place, index) => restaurant(index === 1 ? "yelp" : "google_places", `places-sample-${slug}-restaurant-${index + 1}`, place.name, [32, 78, 64][index], place.address, [4.6, 4.5, 4.4][index], [1280, 890, 2140][index], index === 1 ? "https://www.yelp.com/" : "https://www.google.com/maps")),
     ...profile.attractions.map((place, index) => attraction(`places-sample-${slug}-attraction-${index + 1}`, place.name, [0, 42, 0, 58][index], place.address, [4.8, 4.5, 4.7, 4.6][index], [5600, 1830, 4200, 3100][index])),
   ];
+}
+
+const optionCategories = ["flight", "lodging", "restaurant", "attraction", "transportation"] as const;
+
+function ensureMinimumOptions(trip: Trip, options: Option[], minimum = 3): Option[] {
+  const fallback = sampleOptions(trip);
+  const result = [...options];
+  for (const category of optionCategories) {
+    const count = result.filter((option) => option.category === category).length;
+    if (count >= minimum) continue;
+    fallback.filter((option) => option.category === category && !result.some((existing) => existing.external_id === option.external_id)).slice(0, minimum - count).forEach((option) => result.push(option));
+  }
+  return result;
+}
+
+function limitOptions(options: Option[], limit: number): Option[] {
+  const selected: Option[] = [];
+  const seen = new Set<string>();
+  for (const category of optionCategories) {
+    options.filter((option) => option.category === category).slice(0, 3).forEach((option) => { if (!seen.has(option.external_id)) { selected.push(option); seen.add(option.external_id); } });
+  }
+  options.forEach((option) => { if (selected.length < limit && !seen.has(option.external_id)) { selected.push(option); seen.add(option.external_id); } });
+  return selected.slice(0, limit);
 }
 
 async function readSavedOptions(tripId: string | undefined, trip: Trip): Promise<Option[]> {
@@ -183,7 +221,7 @@ async function readSavedOptions(tripId: string | undefined, trip: Trip): Promise
     }
   }
   const external = await retrieveConfiguredOptions(trip);
-  return external.length ? external : sampleOptions(trip);
+  return ensureMinimumOptions(trip, external.length ? external : sampleOptions(trip));
 }
 
 async function retrieveConfiguredOptions(trip: Trip): Promise<Option[]> {
@@ -196,7 +234,7 @@ async function retrieveConfiguredOptions(trip: Trip): Promise<Option[]> {
       const response = await fetch(url);
       if (response.ok) {
         const result = await response.json(); const flights = [...(result.best_flights || []), ...(result.other_flights || [])].slice(0, 3);
-        flights.forEach((flight, index) => { const segments = flight.flights || []; const outbound = segments[0]; const inbound = segments[segments.length - 1]; options.push({ provider: "serpapi", category: "flight", external_id: String(flight.booking_token || flight.departure_token || `serpapi-flight-${index + 1}`), name: `${outbound?.airline || "Google Flights"} · ${outbound?.flight_number || "Flight option"}`, estimated_price: Number(flight.price || 0), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Current Google Flights result returned by SerpApi; verify before purchase.", payload: { destination: trip.destination, result: flight, airline: outbound?.airline || "", schedule: { outbound: { time: `${outbound?.departure_airport?.time || "Time not supplied"} → ${outbound?.arrival_airport?.time || "Time not supplied"}`, route: `${outbound?.departure_airport?.id || trip.origin} → ${outbound?.arrival_airport?.id || trip.destination}`, duration: `${outbound?.duration || ""}m · ${outbound?.stops ? `${outbound.stops} stop(s)` : "nonstop"}` }, return: { time: `${inbound?.departure_airport?.time || "Time not supplied"} → ${inbound?.arrival_airport?.time || "Time not supplied"}`, route: `${inbound?.departure_airport?.id || trip.destination} → ${inbound?.departure_airport?.id || trip.origin}`, duration: `${inbound?.duration || ""}m · ${inbound?.stops ? `${inbound.stops} stop(s)` : "nonstop"}` } } }, expires_at: expiry }); });
+        flights.forEach((flight, index) => { const segments = flight.flights || []; const outbound = segments[0]; const inbound = segments[segments.length - 1]; options.push({ provider: "serpapi", category: "flight", external_id: String(flight.booking_token || flight.departure_token || `serpapi-flight-${index + 1}`), name: `${outbound?.airline || "Google Flights"} · ${outbound?.flight_number || "Flight option"}`, estimated_price: Number(flight.price || 0), currency: "USD", source_url: "https://serpapi.com/", availability_note: "Current Google Flights result returned by SerpApi; verify before purchase.", payload: { destination: trip.destination, result: flight, airline: outbound?.airline || "", schedule: { outbound: { time: `${outbound?.departure_airport?.time || "Time not supplied"} → ${outbound?.arrival_airport?.time || "Time not supplied"}`, route: `${outbound?.departure_airport?.id || trip.origin} → ${outbound?.arrival_airport?.id || trip.destination}`, from: `${outbound?.departure_airport?.id || trip.origin} · ${outbound?.departure_airport?.name || airportName(trip.origin, outbound?.departure_airport?.id || "ORG")}`, to: `${outbound?.arrival_airport?.id || trip.destination} · ${outbound?.arrival_airport?.name || airportName(trip.destination, outbound?.arrival_airport?.id || "DST")}`, duration: `${outbound?.duration || ""}m · ${outbound?.stops ? `${outbound.stops} stop(s)` : "nonstop"}` }, return: { time: `${inbound?.departure_airport?.time || "Time not supplied"} → ${inbound?.arrival_airport?.time || "Time not supplied"}`, route: `${inbound?.departure_airport?.id || trip.destination} → ${inbound?.arrival_airport?.id || trip.origin}`, from: `${inbound?.departure_airport?.id || trip.destination} · ${inbound?.departure_airport?.name || airportName(trip.destination, inbound?.departure_airport?.id || "DST")}`, to: `${inbound?.arrival_airport?.id || trip.origin} · ${inbound?.arrival_airport?.name || airportName(trip.origin, inbound?.arrival_airport?.id || "ORG")}`, duration: `${inbound?.duration || ""}m · ${inbound?.stops ? `${inbound.stops} stop(s)` : "nonstop"}` } } }, expires_at: expiry }); });
       }
     } catch (_) { /* Keep other provider paths available when SerpApi is unavailable. */ }
   }
@@ -325,7 +363,7 @@ async function handlePlan(request: Request, body: Record<string, unknown>) {
   if (!dryRun && !user) return json({ ok: false, status: "held", reasons: ["A signed-in traveler is required before saving a trip."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 401);
   const started = Date.now();
   const recommendationLimit = Math.max(1, Math.min(20, Number(currentSettings.max_recommendations || 20)));
-  const options = (await readSavedOptions(existingTripId, trip)).slice(0, recommendationLimit);
+  const options = limitOptions(ensureMinimumOptions(trip, await readSavedOptions(existingTripId, trip)), recommendationLimit);
   const lessons = await relevantLessons(trip.destination || "general");
   const judgment = await aiJudgment(trip, options, lessons, requestedModel);
   const itinerary = draftItinerary(trip, options, judgment.text);
