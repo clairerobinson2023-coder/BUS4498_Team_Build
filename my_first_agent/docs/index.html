@@ -39,6 +39,23 @@
         <p class="image-license">Destination imagery from <a href="https://unsplash.com/license" target="_blank" rel="noopener noreferrer">Unsplash</a>; images include a visual fallback if a remote photo is unavailable.</p>
       </section>
 
+      <section id="city-guide-section" class="city-guide-section" aria-labelledby="city-guide-heading">
+        <div class="section-banner city-guide-heading"><div><p class="eyebrow">City guide</p><h2 id="city-guide-heading">Good places to eat. Lovely places to land.</h2><p class="section-copy">Browse handpicked food spots and stays by city before you build the rest of your trip.</p></div><span class="count-badge">Curated picks</span></div>
+        <div class="city-guide-tabs" role="tablist" aria-label="Choose a city guide">
+          <button class="city-guide-tab is-active" type="button" role="tab" aria-selected="true" data-guide-city="Vancouver">Vancouver</button>
+          <button class="city-guide-tab" type="button" role="tab" aria-selected="false" data-guide-city="Los Angeles">Los Angeles</button>
+          <button class="city-guide-tab" type="button" role="tab" aria-selected="false" data-guide-city="New York">New York</button>
+          <button class="city-guide-tab" type="button" role="tab" aria-selected="false" data-guide-city="Kyoto">Kyoto</button>
+          <button class="city-guide-tab" type="button" role="tab" aria-selected="false" data-guide-city="Lisbon">Lisbon</button>
+          <button class="city-guide-tab" type="button" role="tab" aria-selected="false" data-guide-city="Paris">Paris</button>
+        </div>
+        <div class="city-guide-intro"><span class="city-guide-flag" id="city-guide-flag" aria-hidden="true">◎</span><div><h3 id="city-guide-city">Vancouver</h3><p id="city-guide-copy">Sea-to-sky views, neighborhood cafés, and an easy pace.</p></div></div>
+        <div class="city-guide-columns">
+          <section class="city-guide-column" aria-labelledby="city-guide-food-heading"><div class="city-guide-column-heading"><div><p class="eyebrow">Eat here</p><h3 id="city-guide-food-heading">Food places</h3></div><span class="small-note">Average per person</span></div><div id="city-guide-food-grid" class="city-guide-grid"></div></section>
+          <section class="city-guide-column" aria-labelledby="city-guide-stays-heading"><div class="city-guide-column-heading"><div><p class="eyebrow">Stay nearby</p><h3 id="city-guide-stays-heading">Hotels &amp; stays</h3></div><span class="small-note">Estimated nightly rate</span></div><div id="city-guide-stays-grid" class="city-guide-grid"></div></section>
+        </div>
+      </section>
+
       <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
 
       <section id="auth-panel" class="auth-panel" hidden>
@@ -136,6 +153,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
     <script src="config.js"></script>
     <script src="app.js"></script>
-    <script src="brief-app.js?v=20261208-food-guide"></script>
+    <script src="brief-app.js?v=20261208-city-guide"></script>
   </body>
 </html>

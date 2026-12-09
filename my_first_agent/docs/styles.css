@@ -522,3 +522,33 @@ body { background:#f7f3eb; color:#252b27; }
 @media (max-width:760px) { .activity-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:480px) { .activity-filters { grid-template-columns:1fr; } .activity-meta { grid-template-columns:1fr; } }
 @media (max-width:760px) { .meal-grid { grid-template-columns:1fr; } .food-day-count { margin-left:0; width:100%; } }
+
+/* City food and stay guide. */
+.city-guide-section { margin-top:clamp(72px,9vw,128px); padding-top:27px; border-top:1px solid #d9d8cf; }
+.city-guide-heading { margin-bottom:20px; }
+.city-guide-heading h2 { max-width:620px; color:#252b27; font-size:clamp(30px,4vw,44px); font-weight:500; }
+.city-guide-tabs { display:flex; gap:8px; margin:0 0 25px; overflow-x:auto; padding-bottom:4px; scrollbar-width:thin; }
+.city-guide-tab { flex:none; padding:9px 14px; border:1px solid var(--color-border); border-radius:999px; color:var(--color-muted); background:transparent; font-size:12px; font-weight:700; letter-spacing:.04em; transition:color .2s ease,background .2s ease,border-color .2s ease,transform .2s ease; }
+.city-guide-tab:hover,.city-guide-tab:focus-visible { border-color:var(--color-primary); color:var(--color-primary); transform:translateY(-1px); }
+.city-guide-tab.is-active { border-color:var(--color-primary); color:#fff; background:var(--color-primary); }
+.city-guide-intro { display:flex; align-items:center; gap:14px; margin-bottom:22px; }
+.city-guide-flag { display:grid; place-items:center; width:42px; height:42px; border:1px solid var(--color-border); border-radius:50%; color:var(--color-primary); background:var(--color-surface); font-family:var(--font-data); font-size:12px; font-weight:800; }
+.city-guide-intro h3 { margin:0 0 3px; font-family:var(--font-display); font-size:25px; font-weight:500; }
+.city-guide-intro p { margin:0; color:var(--color-muted); font-size:14px; }
+.city-guide-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:30px; }
+.city-guide-column { min-width:0; }
+.city-guide-column-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--color-border); }
+.city-guide-column-heading h3 { margin:0; font-family:var(--font-display); font-size:22px; font-weight:500; }
+.city-guide-grid { display:grid; gap:12px; }
+.city-guide-card { display:grid; grid-template-columns:112px minmax(0,1fr); min-height:126px; border:1px solid var(--color-border); background:var(--color-surface); transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease; }
+.city-guide-card:hover { border-color:#abb8a9; box-shadow:0 12px 25px rgb(39 53 43 / .08); transform:translateY(-2px); }
+.city-guide-card-media { min-height:126px; overflow:hidden; background:var(--color-primary); }
+.city-guide-card-image { display:block; width:100%; height:100%; min-height:126px; object-fit:cover; transition:transform .3s ease; }
+.city-guide-card:hover .city-guide-card-image { transform:scale(1.05); }
+.city-guide-card-copy { display:grid; align-content:center; gap:4px; padding:14px 15px; }
+.city-guide-card-copy h4 { margin:0; font-family:var(--font-display); font-size:17px; font-weight:500; }
+.city-guide-card-address { margin:0; color:var(--color-muted); font-size:12px; line-height:1.35; }
+.city-guide-card-price { color:var(--color-primary); font-family:var(--font-data); font-size:12px; }
+.city-guide-card-copy .text-button { justify-self:start; margin-top:3px; font-size:11px; }
+@media (max-width:760px) { .city-guide-columns { grid-template-columns:1fr; gap:34px; } .city-guide-heading { align-items:flex-start; } }
+@media (max-width:480px) { .city-guide-card { grid-template-columns:92px minmax(0,1fr); } .city-guide-card-media,.city-guide-card-image { min-height:138px; } .city-guide-card-copy { padding:12px; } }

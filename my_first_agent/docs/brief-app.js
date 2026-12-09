@@ -32,10 +32,7 @@
   state.activity = Array.isArray(state.activity) ? state.activity : [];
   state.itineraryActivityIds = Array.isArray(state.itineraryActivityIds) ? state.itineraryActivityIds : [];
   state.options = (state.options || []).map(normaliseOption);
-  if (state.trip) {
-    state.options = scopeOptions(state.trip, state.options);
-    if (!state.options.length || state.options.some((option) => option.sample || option.testMode) || optionCategories.some((category) => state.options.filter((option) => option.category === category).length < 3)) state.options = hydrateDemoOptions(state.trip, state.options);
-  }
+  if (state.trip) state.options = scopeOptions(state.trip, state.options);
   let preview = null;
   let supabaseClient = null;
   let session = null;
@@ -212,6 +209,29 @@
     sydney: [{ name: "The Old Clare Hotel", address: "1 Kensington St, Chippendale NSW", nightlyPrice: 285, sourceUrl: "https://theoldclarehotel.com.au/" }, { name: "The Langham, Sydney", address: "89-113 Kent St, Millers Point NSW", nightlyPrice: 520, sourceUrl: "https://www.langhamhotels.com/en/the-langham/sydney/" }, { name: "Ovolo Woolloomooloo", address: "6 Cowper Wharf Road, Woolloomooloo NSW", nightlyPrice: 250, sourceUrl: "https://ovolohotels.com/ovolo/woolloomooloo/" }],
   };
   function specificStays(city, fallback = []) { return (specificStayProfiles[String(city || "").toLowerCase()] || fallback).map((stay) => ({ ...stay, nightlyPrice: Number(stay.nightlyPrice || 0) })); }
+
+  const cityGuideCopy = {
+    vancouver: "Sea-to-sky views, neighborhood cafés, and an easy pace.",
+    "los angeles": "Sunny neighborhoods, creative food, and stays close to the action.",
+    "new york": "Big-city energy, landmark restaurants, and beautifully located hotels.",
+    kyoto: "Temple gardens, thoughtful hospitality, and memorable everyday meals.",
+    lisbon: "Sun-washed streets, tiled façades, and long dinners by the river.",
+    paris: "Café mornings, classic bistros, and elegant stays in walkable neighborhoods.",
+  };
+
+  function renderCityGuide(city) {
+    const key = String(city || "Vancouver").toLowerCase(); const details = destinationDetails(city); const foodGrid = $("#city-guide-food-grid"); const staysGrid = $("#city-guide-stays-grid"); if (!foodGrid || !staysGrid) return;
+    setText("#city-guide-city", details.city); setText("#city-guide-copy", cityGuideCopy[key] || `Places to eat and stay around ${details.city}.`); setText("#city-guide-flag", details.code || "◎");
+    while (foodGrid.firstChild) foodGrid.removeChild(foodGrid.firstChild); while (staysGrid.firstChild) staysGrid.removeChild(staysGrid.firstChild);
+    const media = destinationMedia(city);
+    specificRestaurants(city).slice(0, 3).forEach((place) => { const card = el("article", "city-guide-card"); const imageWrap = el("div", "city-guide-card-media"); imageWrap.append(imageNode(media.categories.restaurant, `${place.name} in ${details.city}`, "city-guide-card-image")); card.append(imageWrap); const copy = el("div", "city-guide-card-copy"); copy.append(el("h4", "", place.name), el("p", "city-guide-card-address", place.address), el("strong", "city-guide-card-price", `${money(place.averagePrice)} average per person`)); const url = safeUrl(place.sourceUrl); if (url) { const link = el("a", "text-button", "Restaurant details"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; copy.append(link); } card.append(copy); foodGrid.append(card); });
+    specificStays(city).slice(0, 3).forEach((stay) => { const card = el("article", "city-guide-card"); const imageWrap = el("div", "city-guide-card-media"); imageWrap.append(imageNode(media.categories.lodging, `${stay.name} in ${details.city}`, "city-guide-card-image")); card.append(imageWrap); const copy = el("div", "city-guide-card-copy"); copy.append(el("h4", "", stay.name), el("p", "city-guide-card-address", stay.address), el("strong", "city-guide-card-price", `${money(stay.nightlyPrice)} per night`)); const url = safeUrl(stay.sourceUrl); if (url) { const link = el("a", "text-button", "Stay details"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; copy.append(link); } card.append(copy); staysGrid.append(card); });
+  }
+
+  function bindCityGuide() {
+    const tabs = [...document.querySelectorAll(".city-guide-tab")]; if (!tabs.length) return;
+    tabs.forEach((tab) => tab.addEventListener("click", () => { tabs.forEach((item) => { const active = item === tab; item.classList.toggle("is-active", active); item.setAttribute("aria-selected", String(active)); }); renderCityGuide(tab.dataset.guideCity); })); renderCityGuide(tabs[0].dataset.guideCity || "Vancouver");
+  }
 
   function destinationProfile(destination) {
     const details = destinationDetails(destination); const city = details.city; const key = city.toLowerCase();
@@ -625,5 +645,6 @@
     if (!config.publishableKey || !config.supabaseUrl || !window.supabase) return; const panel = $("#auth-panel"); if (!panel) return; panel.hidden = false; supabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey); const currentSession = await supabaseClient.auth.getSession(); session = currentSession.data.session; setText("#auth-state", session ? "Signed in. Live records will use this traveler’s private rows." : "Sign in with the team test traveler to save live records."); $("#auth-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const result = await supabaseClient.auth.signInWithPassword({ email: $("#auth-email").value, password: $("#auth-password").value }); if (result.error) { alertUser("Sign-in failed: " + result.error.message); return; } session = result.data.session; setText("#auth-state", "Signed in. Live records will use this traveler’s private rows."); alertUser("Signed in as the test traveler. Live saves are enabled."); });
   }
 
-  bindStaticImageFallbacks(); bindGlobeWidget(); bindFreshControls(); bindDesignControls(); render(); setupAuth();
+  if (state.trip && (!state.options.length || state.options.some((option) => option.sample || option.testMode) || optionCategories.some((category) => state.options.filter((option) => option.category === category).length < 3))) state.options = hydrateDemoOptions(state.trip, state.options);
+  bindStaticImageFallbacks(); bindGlobeWidget(); bindCityGuide(); bindFreshControls(); bindDesignControls(); render(); setupAuth();
 })();
