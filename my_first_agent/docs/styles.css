@@ -502,6 +502,23 @@ body { background:#f7f3eb; color:#252b27; }
 .flight-leg-airports { grid-column:2; color:var(--color-muted); font-size:10px; line-height:1.35; }
 .flight-price-delta { margin:0 0 8px; color:var(--color-primary); font-size:11px; font-weight:800; }
 .place-review { margin:0 0 8px; }
+.food-guide-panel { margin-top:18px; }
+.food-guide-grid { display:grid; gap:18px; }
+.food-day { padding:16px; border:1px solid var(--color-border); border-radius:14px; background:color-mix(in srgb,var(--color-surface) 94%,var(--color-primary)); }
+.food-day-heading { display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+.food-day-heading strong { font-family:var(--font-display); font-size:18px; font-weight:500; }
+.food-day-count { margin-left:auto; color:var(--color-muted); font-size:12px; }
+.meal-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.meal-section { padding:12px; border:1px solid var(--color-border); border-radius:12px; background:var(--color-surface); }
+.meal-section-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:9px; }
+.meal-section-heading h3 { margin:0; color:var(--color-primary); font-size:14px; }
+.meal-suggestions { display:grid; gap:8px; }
+.food-suggestion { display:grid; gap:2px; padding:9px; border-top:1px solid var(--color-border); }
+.food-suggestion:first-child { border-top:0; padding-top:0; }
+.food-suggestion strong { font-size:13px; }
+.food-suggestion-address,.food-suggestion-price { color:var(--color-muted); font-size:11px; line-height:1.35; }
+.food-suggestion .text-button { justify-self:start; margin-top:3px; font-size:11px; }
 @media (max-width:680px) { .itinerary-blocks { grid-template-columns:1fr; } .flight-leg { grid-template-columns:50px 1fr; } }
 @media (max-width:760px) { .activity-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:480px) { .activity-filters { grid-template-columns:1fr; } .activity-meta { grid-template-columns:1fr; } }
+@media (max-width:760px) { .meal-grid { grid-template-columns:1fr; } .food-day-count { margin-left:0; width:100%; } }
