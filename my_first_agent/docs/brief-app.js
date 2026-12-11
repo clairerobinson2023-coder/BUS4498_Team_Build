@@ -242,6 +242,85 @@
     return pool;
   }
 
+  function calendarDate(value, hour = 12, minute = 0) {
+    const raw = String(value || "");
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(`${raw}T00:00:00`) : new Date(value);
+    if (Number.isNaN(parsed.getTime())) return null;
+    parsed.setHours(hour, minute, 0, 0);
+    return parsed;
+  }
+
+  function calendarDay(value) {
+    const date = calendarDate(value);
+    return date ? date.toISOString().slice(0, 10).replaceAll("-", "") : "";
+  }
+
+  function nextCalendarDay(value) {
+    const date = calendarDate(value);
+    if (!date) return "";
+    date.setDate(date.getDate() + 1);
+    return date.toISOString().slice(0, 10).replaceAll("-", "");
+  }
+
+  function clockFromText(value, fallback = [12, 0]) {
+    const match = String(value || "").match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    if (!match) return fallback;
+    let hour = Number(match[1]) % 12;
+    if (match[3].toUpperCase() === "PM") hour += 12;
+    return [hour, Number(match[2] || 0)];
+  }
+
+  function calendarEventUrl({ title, start, end, details, location, allDay = false }) {
+    const params = new URLSearchParams({ action: "TEMPLATE", text: title || "TripSync travel plan", details: details || "", location: location || "" });
+    if (allDay) params.set("dates", `${start}/${end}`);
+    else params.set("dates", `${start}/${end}`);
+    return `https://calendar.google.com/calendar/render?${params.toString()}`;
+  }
+
+  function calendarEventForOption(option, trip, date) {
+    const category = option.category;
+    if (category === "flight") {
+      const outbound = option.schedule?.outbound || {};
+      const times = String(outbound.time || "").split(/\s*[→-]\s*/);
+      const startClock = clockFromText(times[0], [9, 0]);
+      const endClock = clockFromText(times[1], [11, 0]);
+      const startDate = calendarDate(trip.startDate, startClock[0], startClock[1]);
+      const endDate = calendarDate(trip.startDate, endClock[0], endClock[1]);
+      if (endDate && startDate && endDate <= startDate) endDate.setDate(endDate.getDate() + 1);
+      return { title: `Flight: ${option.name}`, start: startDate ? startDate.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") : `${calendarDay(trip.startDate)}T090000Z`, end: endDate ? endDate.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") : `${calendarDay(trip.startDate)}T110000Z`, details: `${option.schedule?.outbound?.route || `${trip.origin} → ${trip.destination}`} · ${option.schedule?.outbound?.duration || "Duration to confirm"} · Estimated ${money(option.price)}. Verify the current flight before booking.`, location: option.schedule?.outbound ? `${option.schedule.outbound.from || trip.origin} → ${option.schedule.outbound.to || trip.destination}` : `${trip.origin} → ${trip.destination}` };
+    }
+    if (category === "lodging") return { title: `Stay: ${option.name}`, start: calendarDay(trip.startDate), end: nextCalendarDay(trip.endDate), details: `${option.address || trip.destination} · ${money(option.price)} per night estimated. Verify availability before booking.`, location: option.address || trip.destination, allDay: true };
+    const mealTimes = { breakfast: [8, 30, 10, 0], lunch: [12, 30, 14, 0], dinner: [19, 0, 21, 0] };
+    const meal = mealTimes[String(option.meal || "").toLowerCase()] || mealTimes.dinner;
+    const startDate = calendarDate(date || trip.startDate, meal[0], meal[1]);
+    const endDate = calendarDate(date || trip.startDate, meal[2], meal[3]);
+    return { title: `${option.meal ? `${option.meal}: ` : "Meal: "}${option.name}`, start: startDate ? startDate.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") : "", end: endDate ? endDate.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z") : "", details: `${option.address || trip.destination} · ${money(option.price)} average per person estimated. Confirm hours and reservations.`, location: option.address || trip.destination };
+  }
+
+  function calendarLink(label, event, className = "text-button") {
+    const link = el("a", className, label);
+    link.href = calendarEventUrl(event);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    return link;
+  }
+
+  function renderCalendarPanel(data, hasPlan) {
+    const panel = $("#calendar-panel"); const grid = $("#calendar-options"); if (!panel || !grid) return;
+    panel.hidden = !hasPlan; while (grid.firstChild) grid.removeChild(grid.firstChild); if (!hasPlan) return;
+    const trip = data.trip || {};
+    [["flight", "Flights", "Choose a departure and return option."], ["lodging", "Stays", "Add the selected date range to your calendar."], ["restaurant", "Restaurants", "Save a meal idea for the destination." ]].forEach(([category, label, note]) => {
+      const group = el("section", "calendar-group"); const heading = el("div", "calendar-group-heading"); heading.append(el("h3", "", label), el("span", "small-note", note)); group.append(heading);
+      const list = el("div", "calendar-card-list"); optionsFor(category, data.options).slice(0, 3).forEach((option) => {
+        const card = el("article", "calendar-card"); card.append(el("span", "option-category", categoryNames[category]), el("strong", "", option.name));
+        if (category === "flight" && option.schedule?.outbound) card.append(el("span", "calendar-card-detail", `${option.schedule.outbound.time || "Time to confirm"} · ${option.schedule.outbound.from || trip.origin} → ${option.schedule.outbound.to || trip.destination}`));
+        else card.append(el("span", "calendar-card-detail", `${option.address || trip.destination} · ${category === "lodging" ? `${money(option.price)} per night` : `${money(option.price)} average per person`}`));
+        card.append(calendarLink("Add to Google Calendar", calendarEventForOption(option, trip, trip.startDate), "secondary-button")); list.append(card);
+      });
+      if (!list.childElementCount) list.append(el("span", "muted", `No ${label.toLowerCase()} options are available for this trip yet.`)); group.append(list); grid.append(group);
+    });
+  }
+
   function destinationProfile(destination) {
     const details = destinationDetails(destination); const city = details.city; const key = city.toLowerCase();
     if (key === "los angeles") return { city, airport: "LAX", neighborhoods: ["Santa Monica", "Silver Lake", "Arts District", "Venice"], restaurants: specificRestaurants(city), attractions: [{ name: "Santa Monica waterfront walk", address: "Santa Monica, Los Angeles" }, { name: "Griffith Observatory overlook", address: "Griffith Park, Los Angeles" }, { name: "Downtown arts afternoon", address: "Downtown Los Angeles" }, { name: "Venice Beach boardwalk", address: "Venice, Los Angeles" }] };
@@ -556,7 +635,7 @@
     setText("#food-guide-city", destinationDetails(trip.destination).city);
     dates.forEach((date, dayIndex) => {
       const day = el("article", "food-day"); const dayHeading = el("div", "food-day-heading"); dayHeading.append(el("span", "day-label", `Day ${dayIndex + 1}`), el("strong", "", dateOnly(date)), el("span", "food-day-count", "3 breakfast · 3 lunch · 3 dinner suggestions")); day.append(dayHeading);
-      const mealGrid = el("div", "meal-grid"); meals.forEach(([mealKey, mealLabel]) => { const section = el("section", "meal-section"); const heading = el("div", "meal-section-heading"); heading.append(el("h3", "", mealLabel), el("span", "small-note", "3 suggestions")); section.append(heading); const list = el("div", "meal-suggestions"); [0, 1, 2].forEach(() => { const option = nextRestaurant(); const item = el("article", "food-suggestion"); item.append(el("strong", "", option.name), el("span", "food-suggestion-address", option.address || trip.destination), el("span", "food-suggestion-price", option.price ? `${money(option.price)} average per person` : "Average price to confirm")); const url = safeUrl(option.officialUrl || option.sourceUrl || option.mapUrl); if (url) { const link = el("a", "text-button", "Restaurant details"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; item.append(link); } list.append(item); }); section.append(list); mealGrid.append(section); }); day.append(mealGrid); grid.append(day);
+      const mealGrid = el("div", "meal-grid"); meals.forEach(([mealKey, mealLabel]) => { const section = el("section", "meal-section"); const heading = el("div", "meal-section-heading"); heading.append(el("h3", "", mealLabel), el("span", "small-note", "3 suggestions")); section.append(heading); const list = el("div", "meal-suggestions"); [0, 1, 2].forEach(() => { const option = { ...nextRestaurant(), category: "restaurant", meal: mealKey }; const item = el("article", "food-suggestion"); item.append(el("strong", "", option.name), el("span", "food-suggestion-address", option.address || trip.destination), el("span", "food-suggestion-price", option.price ? `${money(option.price)} average per person` : "Average price to confirm")); const url = safeUrl(option.officialUrl || option.sourceUrl || option.mapUrl); if (url) { const link = el("a", "text-button", "Restaurant details"); link.href = url; link.target = "_blank"; link.rel = "noopener noreferrer"; item.append(link); } item.append(calendarLink("Add to Google Calendar", calendarEventForOption(option, trip, date), "text-button calendar-food-link")); list.append(item); }); section.append(list); mealGrid.append(section); }); day.append(mealGrid); grid.append(day);
     });
   }
 
@@ -638,6 +717,7 @@
     const status = $("#plan-status"); if (status) { const label = !hasPlan ? "Waiting for trip" : data.paused ? "Paused" : data.dryRun ? "Preview only" : ({ held: "Needs review", approved: "Approved", changes_requested: "Changes requested", stopped: "Planning stopped" }[data.status] || data.status); status.textContent = label; status.className = "status-pill " + (data.paused ? "status-paused" : data.status === "approved" ? "status-approved" : data.status === "changes_requested" ? "status-changes" : data.status === "stopped" ? "status-paused" : data.dryRun ? "status-preview" : hasPlan ? "status-held" : ""); }
     $("#dashboard-section").hidden = !hasPlan; $("#results-panel").hidden = !hasPlan; $("#pause-button").disabled = !hasPlan || Boolean(data.dryRun) || data.status === "stopped"; $("#delete-button").disabled = !hasPlan || Boolean(data.dryRun); if ($("#pause-button")) $("#pause-button").textContent = data.paused ? "Resume trip" : "Pause trip"; const pauseState = $("#pause-state"); if (pauseState) { pauseState.textContent = data.paused ? "Paused" : "Active"; pauseState.className = "status-pill " + (data.paused ? "status-paused" : "status-approved"); }
     if (hasPlan) { renderOverview(data); renderCategories(data); renderOptions(data); renderFoodGuide(data, hasPlan); renderShortlist(data); renderActivity(data); setText("#refresh-summary", data.paused ? "Held while paused" : `${staleCategories(data.options).length} categor${staleCategories(data.options).length === 1 ? "y is" : "ies are"} missing or due`); } else { setText("#refresh-summary", ""); renderFoodGuide(data, hasPlan); renderActivity(data); renderShortlist(data); }
+    renderCalendarPanel(data, hasPlan);
     renderItinerary(data, hasPlan); renderFinalPackage(data, hasPlan); $("#review-actions").hidden = !hasPlan || Boolean(data.dryRun) || data.status === "approved" || data.status === "stopped"; const reviewCopy = $(".itinerary-panel .panel-heading .section-copy"); if (reviewCopy) reviewCopy.textContent = data.dryRun ? "This is a dry-run preview. It cannot be approved or saved." : data.status === "stopped" ? "Planning stopped by the traveler. No itinerary was delivered." : hasPlan ? "Traveler approval is required before a major change, share, calendar write, booking, or payment." : "Create a draft to review its costs, evidence gaps, and tradeoffs.";
   }
 
@@ -652,7 +732,14 @@
   }
 
   async function setupAuth() {
-    if (!config.publishableKey || !config.supabaseUrl || !window.supabase) return; const panel = $("#auth-panel"); if (!panel) return; panel.hidden = false; supabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey); const currentSession = await supabaseClient.auth.getSession(); session = currentSession.data.session; setText("#auth-state", session ? "Signed in. Live records will use this traveler’s private rows." : "Sign in with the team test traveler to save live records."); $("#auth-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const result = await supabaseClient.auth.signInWithPassword({ email: $("#auth-email").value, password: $("#auth-password").value }); if (result.error) { alertUser("Sign-in failed: " + result.error.message); return; } session = result.data.session; setText("#auth-state", "Signed in. Live records will use this traveler’s private rows."); alertUser("Signed in as the test traveler. Live saves are enabled."); });
+    const panel = $("#auth-panel"); if (!panel) return;
+    const googleButton = $("#google-sign-in"); const signOutButton = $("#sign-out-button");
+    const updateAuthUi = (nextSession) => { session = nextSession || null; const signedIn = Boolean(session); setText("#auth-state", signedIn ? "Signed in with Google. Live records use this traveler’s private rows." : config.publishableKey ? "Sign in with Google to keep live trip records private." : "Add the Supabase publishable key to enable Google sign-in on this hosted build."); if (googleButton) googleButton.hidden = signedIn; if (signOutButton) signOutButton.hidden = !signedIn; const mode = $("#mode-badge"); if (mode) { mode.textContent = signedIn ? "Google connected" : config.publishableKey ? "Connected mode" : "Demo mode"; mode.className = "badge " + (signedIn ? "badge-live" : config.publishableKey ? "badge-live" : "badge-demo"); } };
+    if (googleButton) googleButton.addEventListener("click", async () => { if (!supabaseClient) { alertUser("Google sign-in is not configured yet. Add the Supabase publishable key in config.js, then enable Google under Supabase Auth → Providers."); return; } const result = await supabaseClient.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href.split("#")[0], scopes: "https://www.googleapis.com/auth/calendar.events" } }); if (result.error) alertUser("Google sign-in failed: " + result.error.message); });
+    if (signOutButton) signOutButton.addEventListener("click", async () => { if (supabaseClient) { const result = await supabaseClient.auth.signOut(); if (result.error) { alertUser("Sign-out failed: " + result.error.message); return; } } updateAuthUi(null); render(); alertUser("Signed out. Your local demo draft remains in this browser."); });
+    if (!config.publishableKey || !config.supabaseUrl || !window.supabase) { updateAuthUi(null); return; }
+    panel.hidden = false; supabaseClient = window.supabase.createClient(config.supabaseUrl, config.publishableKey); const currentSession = await supabaseClient.auth.getSession(); updateAuthUi(currentSession.data.session); supabaseClient.auth.onAuthStateChange((_event, nextSession) => { updateAuthUi(nextSession); render(); });
+    $("#auth-form")?.addEventListener("submit", async (event) => { event.preventDefault(); const result = await supabaseClient.auth.signInWithPassword({ email: $("#auth-email").value, password: $("#auth-password").value }); if (result.error) { alertUser("Sign-in failed: " + result.error.message); return; } updateAuthUi(result.data.session); alertUser("Signed in. Live saves are enabled."); });
   }
 
   if (state.trip && (!state.options.length || state.options.some((option) => option.sample || option.testMode) || optionCategories.some((category) => state.options.filter((option) => option.category === category).length < 3))) state.options = hydrateDemoOptions(state.trip, state.options);

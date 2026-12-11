@@ -10,7 +10,7 @@
   <body>
     <header class="topbar">
       <a class="brand" href="#top" aria-label="TripSync home"><span class="brand-mark">TS</span><span>TripSync</span></a>
-      <nav class="topbar-nav" aria-label="Primary navigation"><a href="#planner-section">Plan</a><a href="#dashboard-section">Explore</a><a href="#memory-section">Memory</a></nav>
+      <nav class="topbar-nav" aria-label="Primary navigation"><a href="#planner-section">Plan</a><a href="#dashboard-section">Explore</a><a href="#auth-panel">Sign in</a><a href="#memory-section">Memory</a></nav>
       <div class="topbar-meta"><span id="top-trip-label" class="top-trip-label">Plan a trip</span><span id="mode-badge" class="badge badge-demo">Demo mode</span><span class="owner-label">Human-led planning</span></div>
     </header>
 
@@ -58,9 +58,9 @@
 
       <div id="alert" class="alert" role="status" aria-live="polite" hidden></div>
 
-      <section id="auth-panel" class="auth-panel" hidden>
-        <div><p class="eyebrow">Live Supabase mode</p><strong id="auth-state">Sign in with the team test traveler to save live records.</strong></div>
-        <form id="auth-form" class="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="username" required /></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" required /></label><button class="secondary-button" type="submit">Sign in</button></form>
+      <section id="auth-panel" class="auth-panel auth-panel-prominent" aria-labelledby="auth-heading">
+        <div class="auth-copy"><p class="eyebrow">Your private travel desk</p><h2 id="auth-heading">Sign in with Google</h2><strong id="auth-state">Use your Google account to keep TripSync plans private and open calendar drafts in Google Calendar.</strong><p class="small-note">Google sign-in uses Supabase Auth. TripSync never sees your Gmail password.</p></div>
+        <div class="auth-actions"><button id="google-sign-in" class="google-button" type="button"><span class="google-mark" aria-hidden="true">G</span> Continue with Google</button><button id="sign-out-button" class="text-button" type="button" hidden>Sign out</button><details class="email-sign-in"><summary>Email sign in</summary><form id="auth-form" class="auth-form"><label>Email<input id="auth-email" type="email" autocomplete="username" required /></label><label>Password<input id="auth-password" type="password" autocomplete="current-password" required /></label><button class="secondary-button" type="submit">Sign in</button></form></details></div>
       </section>
 
       <section id="planner-section" class="planner-layout">
@@ -122,6 +122,11 @@
         <div id="food-guide-grid" class="food-guide-grid"></div>
       </section>
 
+      <section id="calendar-panel" class="panel calendar-panel" aria-labelledby="calendar-heading" hidden>
+        <div class="panel-heading"><div><p class="eyebrow">Your calendar, your call</p><h2 id="calendar-heading">Add trip details to Google Calendar</h2><p class="section-copy">Choose a flight, stay, or restaurant to open a pre-filled Google Calendar event. Google will show the event draft before anything is saved.</p></div><span class="count-badge">Google Calendar</span></div>
+        <div id="calendar-options" class="calendar-options"></div>
+      </section>
+
       <section class="decision-grid"><section class="panel shortlist-panel" aria-labelledby="shortlist-heading"><div class="panel-heading"><div><p class="eyebrow">Your edit desk</p><h2 id="shortlist-heading">Shortlist</h2><p class="section-copy">The pieces you are considering for the final plan.</p></div><span id="shortlist-count" class="count-badge">0</span></div><div id="shortlist-list" class="shortlist-list"><span class="muted">Save an option to compare it here.</span></div></section><article class="panel source-panel"><div class="panel-heading"><div><p class="eyebrow">Proof, not noise</p><h2>Source trail</h2><p class="section-copy">A quiet record of what TripSync checked.</p></div><span class="source-seal" aria-hidden="true">✦</span></div><div id="source-list" class="source-list"><span class="muted">No sources checked yet.</span></div><button id="legacy-refresh-button" class="secondary-button full-width" type="button" disabled hidden>Refresh saved options</button></article></section>
 
       <section id="completion-panel" class="panel completion-panel" aria-labelledby="completion-heading" hidden>
@@ -151,8 +156,8 @@
       <footer class="footer"><span>TripSync Travel Planning Agent</span><span>Demo data only. Verify live prices before booking elsewhere.</span></footer>
     </main>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
-    <script src="config.js"></script>
+    <script src="config.js?v=20261210-google-calendar"></script>
     <script src="app.js"></script>
-    <script src="brief-app.js?v=20261208-city-guide"></script>
+    <script src="brief-app.js?v=20261210-google-calendar"></script>
   </body>
 </html>

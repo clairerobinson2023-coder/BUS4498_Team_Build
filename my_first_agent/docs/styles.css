@@ -552,3 +552,27 @@ body { background:#f7f3eb; color:#252b27; }
 .city-guide-card-copy .text-button { justify-self:start; margin-top:3px; font-size:11px; }
 @media (max-width:760px) { .city-guide-columns { grid-template-columns:1fr; gap:34px; } .city-guide-heading { align-items:flex-start; } }
 @media (max-width:480px) { .city-guide-card { grid-template-columns:92px minmax(0,1fr); } .city-guide-card-media,.city-guide-card-image { min-height:138px; } .city-guide-card-copy { padding:12px; } }
+
+/* Google sign-in and calendar drafting. */
+.auth-panel-prominent { margin-top:clamp(56px,7vw,92px); padding:25px 28px; border:0; border-top:1px solid #d9d8cf; border-radius:0; background:transparent; box-shadow:none; align-items:center; }
+.auth-copy h2 { margin:0 0 6px; font-family:var(--font-display); font-size:28px; font-weight:500; }
+.auth-copy .small-note { display:block; margin-top:8px; }
+.auth-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; justify-content:flex-end; }
+.google-button { display:inline-flex; align-items:center; gap:9px; border:1px solid #1f2b24; padding:11px 16px; border-radius:999px; color:#fff; background:#1f2b24; font-weight:800; font-size:13px; }
+.google-button:hover { background:#314c3c; }
+.google-mark { display:grid; place-items:center; width:20px; height:20px; border-radius:50%; color:#1f2b24; background:#fff; font-family:Arial,sans-serif; font-weight:800; }
+.email-sign-in summary { cursor:pointer; color:var(--color-primary); font-size:12px; font-weight:800; }
+.email-sign-in .auth-form { margin-top:10px; }
+.calendar-panel { margin-top:18px; }
+.calendar-options { display:grid; gap:20px; }
+.calendar-group { display:grid; gap:11px; }
+.calendar-group-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; padding-bottom:9px; border-bottom:1px solid var(--color-border); }
+.calendar-group-heading h3 { margin:0; font-family:var(--font-display); font-size:22px; font-weight:500; }
+.calendar-card-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+.calendar-card { display:grid; gap:7px; padding:14px; border:1px solid var(--color-border); background:var(--color-surface); }
+.calendar-card strong { font-family:var(--font-display); font-size:16px; font-weight:500; }
+.calendar-card-detail { color:var(--color-muted); font-size:12px; line-height:1.4; }
+.calendar-card .secondary-button { justify-self:start; padding:8px 11px; font-size:11px; text-decoration:none; }
+.calendar-food-link { margin-top:4px; font-size:11px; }
+@media (max-width:900px) { .auth-panel-prominent { align-items:flex-start; flex-direction:column; } .auth-actions { justify-content:flex-start; } .calendar-card-list { grid-template-columns:1fr 1fr; } }
+@media (max-width:560px) { .auth-panel-prominent { padding-inline:0; } .auth-form { flex-direction:column; align-items:stretch; } .calendar-card-list { grid-template-columns:1fr; } }
