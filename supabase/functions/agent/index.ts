@@ -447,6 +447,7 @@ function sampleOptions(trip: Trip): Option[] {
 }
 
 const optionCategories = ["flight", "lodging", "restaurant", "attraction", "transportation"] as const;
+const refreshSkillName = "refresh-travel-options";
 
 function ensureMinimumOptions(trip: Trip, options: Option[], minimum = 3): Option[] {
   const fallback = sampleOptions(trip);
@@ -625,7 +626,7 @@ async function handlePlan(request: Request, body: Record<string, unknown>) {
   const judgment = await aiJudgment(trip, options, lessons, requestedModel);
   const itinerary = draftItinerary(trip, options, judgment.text);
   const saved = !dryRun && user ? await savePlan(user, trip, options, itinerary, lessons) : null;
-  return json({ ok: true, status: "held", reasons: itinerary.overBudget ? ["Estimated total exceeds the traveler budget; approval is required."] : ["Draft is ready for traveler review."], dry_run: dryRun, ms: Date.now() - started, usage: { model: judgment.model, input_tokens: judgment.input_tokens, output_tokens: judgment.output_tokens }, options, itinerary, trip_id: saved?.tripId || null, evidence: { providers: options.map((option) => option.provider), lessons }, human_checkpoint: "Traveler must approve before a major change, share, calendar write, booking, or payment." });
+  return json({ ok: true, status: "held", reasons: itinerary.overBudget ? ["Estimated total exceeds the traveler budget; approval is required."] : ["Draft is ready for traveler review."], dry_run: dryRun, ms: Date.now() - started, usage: { model: judgment.model, input_tokens: judgment.input_tokens, output_tokens: judgment.output_tokens }, options, itinerary, trip_id: saved?.tripId || null, skill: { name: refreshSkillName, applied: true, checked_saved_results_first: true, max_recommendations: recommendationLimit }, evidence: { providers: options.map((option) => option.provider), lessons }, human_checkpoint: "Traveler must approve before a major change, share, calendar write, booking, or payment." });
 }
 
 async function handleDecision(request: Request, body: Record<string, unknown>) {
@@ -638,10 +639,65 @@ async function handleDecision(request: Request, body: Record<string, unknown>) {
   const tripId = String(body.trip_id || "");
   const decisionType = action === "approve_share" ? "share" : action === "approve_calendar" ? "calendar" : "itinerary";
   const decision = action === "request_changes" ? "changes_requested" : "approved";
-  const { error } = await server.from("human_decisions").insert({ trip_id: tripId, decision_type: decisionType, decision_key: String(body.decision_key || action), decision, reason: String(body.reason || "Traveler decision recorded in the app."), decided_by: user.id });
+  const reason = String(body.reason || "Traveler decision recorded in the app.").trim().slice(0, 1000);
+  const { data: savedDecision, error } = await server.from("human_decisions").insert({ trip_id: tripId, decision_type: decisionType, decision_key: String(body.decision_key || action), decision, reason, decided_by: user.id }).select("id").single();
   if (error) return json({ ok: false, status: "error", reasons: ["The decision could not be saved.", error.message], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);
   if (action === "approve" || action === "request_changes") await server.from("trip_requests").update({ status: decision === "approved" ? "approved" : "changes_requested", updated_at: new Date().toISOString() }).eq("id", tripId).eq("traveler_id", user.id);
+  if (action === "request_changes" && savedDecision?.id) {
+    const { data: trip } = await server.from("trip_requests").select("destination").eq("id", tripId).eq("traveler_id", user.id).maybeSingle();
+    const lowerReason = reason.toLowerCase();
+    const lesson = lowerReason.includes("budget") || lowerReason.includes("price")
+      ? "Prioritize options that fit the traveler's stated budget before presenting higher-cost tradeoffs."
+      : lowerReason.includes("time") || lowerReason.includes("schedule")
+        ? "Preserve the traveler's timing constraints and hold uncertain schedule changes for review."
+        : lowerReason.includes("hotel") || lowerReason.includes("stay")
+          ? "Prefer lodging that matches the traveler's stated location and lodging preference."
+          : lowerReason.includes("food") || lowerReason.includes("restaurant")
+            ? "Prefer food recommendations that match the traveler's stated dining preferences and destination."
+            : "Use the traveler's stated preferences as a ranking signal and ask before making a major change.";
+    await server.from("trip_lessons").insert({ topic: String(trip?.destination || "general").toLowerCase(), lesson, learned_from: savedDecision.id, outcome: "rejected", expires_at: new Date(Date.now() + 90 * 86400000).toISOString() });
+  }
   return json({ ok: true, status: decision === "approved" ? "approved" : "held", reasons: ["Traveler decision saved."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } });
+}
+
+async function handleReportIssue(request: Request, body: Record<string, unknown>) {
+  const user = await signedInUser(request);
+  if (!user) return json({ ok: false, status: "held", reasons: ["Sign in to report an issue on a private trip."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 401);
+  const tripId = String(body.trip_id || "");
+  const note = String(body.note || "").trim().slice(0, 1000);
+  if (!tripId || note.length < 5 || !await ownsTrip(user.id, tripId)) return json({ ok: false, status: "invalid", reasons: ["A trip you own and a problem note of at least 5 characters are required."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 400);
+  const { error } = await server.from("problem_reports").insert({ trip_id: tripId, reported_by: user.id, note });
+  if (error) return json({ ok: false, status: "error", reasons: ["The problem report could not be saved.", error.message], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);
+  return json({ ok: true, status: "reported", reasons: ["Problem report saved for reviewer follow-up."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } });
+}
+
+async function handleDelivery(request: Request, body: Record<string, unknown>) {
+  const user = await signedInUser(request);
+  if (!user) return json({ ok: false, status: "held", reasons: ["Sign in before delivering a private itinerary."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 401);
+  const tripId = String(body.trip_id || "");
+  if (!tripId || !await ownsTrip(user.id, tripId)) return json({ ok: false, status: "invalid", reasons: ["This trip is not owned by the signed-in traveler."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 400);
+  const { data: trip } = await server.from("trip_requests").select("status").eq("id", tripId).eq("traveler_id", user.id).maybeSingle();
+  if (trip?.status !== "approved") return json({ ok: false, status: "held", reasons: ["The traveler must approve the itinerary before delivery."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 409);
+  const { data: itinerary } = await server.from("itineraries").select("id,itinerary,estimated_total,status").eq("trip_id", tripId).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (!itinerary) return json({ ok: false, status: "held", reasons: ["There is no saved itinerary to deliver."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 409);
+  const { error } = await server.from("final_itinerary_deliveries").upsert({ trip_id: tripId, itinerary_id: itinerary.id, package: { itinerary: itinerary.itinerary, estimated_total: itinerary.estimated_total }, delivered_at: new Date().toISOString() }, { onConflict: "trip_id" });
+  if (error) return json({ ok: false, status: "error", reasons: ["The final itinerary could not be delivered.", error.message], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);
+  return json({ ok: true, status: "completed", reasons: ["Final itinerary delivered; no booking or payment occurred."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } });
+}
+
+async function handleMonitoring(request: Request, body: Record<string, unknown>) {
+  const user = await signedInUser(request);
+  if (!user) return json({ ok: false, status: "held", reasons: ["Sign in before saving monitoring preferences."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 401);
+  const tripId = String(body.trip_id || "");
+  if (!tripId || !await ownsTrip(user.id, tripId)) return json({ ok: false, status: "invalid", reasons: ["This trip is not owned by the signed-in traveler."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 400);
+  const categories = Array.isArray(body.categories) ? body.categories.map((value) => String(value)).filter((value) => optionCategories.includes(value as typeof optionCategories[number])).slice(0, 5) : [];
+  const thresholdAmount = Number(body.threshold_amount);
+  const thresholdMinutes = Number(body.threshold_minutes);
+  const monitorUntil = String(body.monitor_until || "");
+  if (!categories.length || !Number.isFinite(thresholdAmount) || thresholdAmount < 0 || !Number.isFinite(thresholdMinutes) || thresholdMinutes < 0 || !/^\d{4}-\d{2}-\d{2}$/.test(monitorUntil)) return json({ ok: false, status: "invalid", reasons: ["Monitoring needs at least one category, non-negative thresholds, and an end date."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 400);
+  const { error } = await server.from("monitoring_preferences").upsert({ trip_id: tripId, categories, threshold_amount: thresholdAmount, threshold_minutes: thresholdMinutes, monitor_until: monitorUntil, enabled: true, updated_at: new Date().toISOString() }, { onConflict: "trip_id" });
+  if (error) return json({ ok: false, status: "error", reasons: ["Monitoring preferences could not be saved.", error.message], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);
+  return json({ ok: true, status: "completed", reasons: ["Monitoring preferences saved; TripSync will report changes only."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } });
 }
 
 Deno.serve(async (request) => {
@@ -655,6 +711,9 @@ Deno.serve(async (request) => {
     const body = await request.json();
     if (String(body.action || "plan") === "plan") return await handlePlan(request, body);
     if (String(body.action || "").startsWith("calendar_")) return await handleCalendarAction(request, body);
+    if (String(body.action || "") === "report_issue") return await handleReportIssue(request, body);
+    if (String(body.action || "") === "deliver") return await handleDelivery(request, body);
+    if (String(body.action || "") === "configure_monitoring") return await handleMonitoring(request, body);
     return await handleDecision(request, body);
   } catch (error) {
     return json({ ok: false, status: "error", reasons: [error instanceof Error ? error.message : "Unexpected agent error."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);

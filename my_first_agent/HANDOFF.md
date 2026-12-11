@@ -1,5 +1,10 @@
 # Handoff: TripSync Travel Planning Agent
 
+**Owner:** Claire Robinson
+**Teammate:** Afreen Hossain
+**Repository:** `BUS4498_Team_Build`
+**Working app:** `https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/`
+
 ## How to test
 
 - App link: `https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/` after the repository Settings → Pages → Build and deployment → Source is set to **GitHub Actions** and the `Deploy TripSync Pages site` workflow succeeds.
@@ -9,6 +14,26 @@
 - To reset between cases: click **Reset demo memory**, then reload the page. In live mode, use a separate made-up traveler/trip or remove only that test trip through the approved Supabase test procedure.
 
 The public demo uses made-up data. Live mode calls the `agent` Supabase Edge Function, which uses the Supabase database, saved option snapshots, the `refresh-travel-options` Skill, and provider keys held in Supabase Secrets. The agent never books, pays, changes a reservation, or shares a plan without an explicit traveler decision.
+
+### Rubric evidence at a glance
+
+| Rubric requirement | Where to verify it |
+|---|---|
+| Working frontend and backend | Public app, `.github/workflows/pages.yml`, `supabase/functions/agent/index.ts` |
+| External tools | SerpApi, Google Places, Yelp, Duffel test mode, and Google Calendar provider paths in the Edge Function; keys stay in Supabase Secrets |
+| Recurring Skill | `agent/skills/refresh-travel-options/SKILL.md`; every plan/refresh response names that Skill and reuses saved snapshots before a new provider call |
+| Within-run and across-session memory | Draft state, saved option snapshots, `trip_requests`, `itineraries`, `trip_lessons`, and the Memory panel |
+| Human checkpoint | Approve, Request changes, calendar confirmation, and no-book/no-pay boundary in the itinerary and calendar panels |
+| Privacy and duplicate protection | Supabase RLS policies plus unique trip, decision, option, budget, and calendar-link keys |
+| Testing evidence | N1–N5 and E1–E3 below; copy the same cases into the Kit test-plan page when its test buttons are enabled |
+
+### Live configuration required for a full-credit live run
+
+The public demo is intentionally runnable without a login and uses labeled sample/test data. For the live path, verify that Supabase Auth → Google is enabled, the Google OAuth redirect URL is allowed, the `ANTHROPIC_API_KEY` and (when used) provider keys are stored as Supabase Edge Function Secrets, and the deployed `agent` function is current. The repository contains no client secrets or provider keys. If a provider key is absent, the app labels the result as sample/test data rather than presenting it as live availability.
+
+### Model comparison for the defense
+
+Run each N1–N5 and E1–E3 twice with `dry_run: true`, once per model listed in `TRIPSYNC_TEST_MODELS` (the default comparison is `claude-3-5-haiku-latest` and `claude-3-5-sonnet-latest`). Record pass/fail, `ms`, `usage.input_tokens`, `usage.output_tokens`, and estimated cost per case. Report totals and average seconds/case in the defense; do not invent numbers before the live run.
 
 ## Test cases
 
