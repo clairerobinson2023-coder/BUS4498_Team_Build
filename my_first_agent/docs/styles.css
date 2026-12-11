@@ -100,6 +100,10 @@ textarea { resize:vertical; }
 .final-package p { margin-bottom:8px; color:#365c50; font-size:13px; }
 .final-package-list { display:grid; gap:7px; margin:12px 0 0; padding:0; list-style:none; }
 .final-package-list li { padding:9px 11px; border-radius:9px; background:rgba(255,255,255,.7); color:#365c50; font-size:12px; }
+.final-calendar-summary { margin-top:18px; padding-top:14px; border-top:1px solid #c8e4d9; }
+.final-calendar-summary h4 { margin:0 0 6px; color:var(--mint-ink); font-family:var(--font-display); font-size:18px; font-weight:500; }
+.final-calendar-summary p { margin:0 0 8px; color:#365c50; font-size:12px; }
+.final-calendar-summary .text-button { display:inline-block; margin-left:8px; }
 .monitoring-form { padding-top:18px; border-top:1px solid #c8e4d9; }
 .monitoring-form fieldset { margin:0 0 15px; padding:12px; border:1px solid var(--line); border-radius:11px; }
 .monitoring-form legend { padding:0 5px; color:var(--ink); font-size:13px; font-weight:800; }
