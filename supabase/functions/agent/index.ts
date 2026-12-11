@@ -67,6 +67,229 @@ async function signedInUser(request: Request): Promise<User | null> {
   return data.user || null;
 }
 
+type CalendarDatePart = { date?: string; dateTime?: string; timeZone?: string };
+type CalendarEventInput = { summary: string; description?: string; location?: string; category?: string; item_key?: string; start: CalendarDatePart; end: CalendarDatePart };
+
+function calendarAppUrl(): string {
+  return Deno.env.get("TRIPSYNC_APP_URL") || "https://clairerobinson2023-coder.github.io/BUS4498_Team_Build/";
+}
+
+function calendarRedirectUri(): string {
+  return Deno.env.get("GOOGLE_CALENDAR_REDIRECT_URI") || `${supabaseUrl}/functions/v1/agent?calendar=callback`;
+}
+
+function googleCalendarConfig(): { clientId: string; clientSecret: string; redirectUri: string } {
+  return { clientId: Deno.env.get("GOOGLE_CLIENT_ID") || "", clientSecret: Deno.env.get("GOOGLE_CLIENT_SECRET") || "", redirectUri: calendarRedirectUri() };
+}
+
+function safeCalendarReturnTo(value: unknown): string {
+  const fallback = new URL(calendarAppUrl());
+  try {
+    const candidate = new URL(String(value || fallback.href), fallback.href);
+    return candidate.origin === fallback.origin ? candidate.href : fallback.href;
+  } catch (_) {
+    return fallback.href;
+  }
+}
+
+async function hashValue(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function calendarRedirect(returnTo: string, params: Record<string, string>): Response {
+  const destination = new URL(safeCalendarReturnTo(returnTo));
+  Object.entries(params).forEach(([key, value]) => destination.searchParams.set(key, value));
+  return new Response(null, { status: 302, headers: { Location: destination.href, ...corsHeaders } });
+}
+
+function calendarConfigError(): string | null {
+  const config = googleCalendarConfig();
+  if (!config.clientId || !config.clientSecret) return "Google Calendar is not configured on the server yet.";
+  return null;
+}
+
+async function handleCalendarConnectUrl(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request);
+  if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync before connecting Google Calendar." }, 401);
+  const configurationError = calendarConfigError();
+  if (configurationError) return json({ ok: false, status: "configuration_required", message: configurationError }, 503);
+  const rawState = `${crypto.randomUUID()}.${crypto.randomUUID()}`;
+  const { error } = await server.from("google_calendar_oauth_states").insert({ traveler_id: user.id, state_hash: await hashValue(rawState), return_to: safeCalendarReturnTo(body.return_to), expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString() });
+  if (error) return json({ ok: false, status: "error", message: "Could not start the Google Calendar authorization flow." }, 500);
+  const config = googleCalendarConfig();
+  const params = new URLSearchParams({ client_id: config.clientId, redirect_uri: config.redirectUri, response_type: "code", access_type: "offline", prompt: "consent", include_granted_scopes: "true", scope: "openid email profile https://www.googleapis.com/auth/calendar.events", state: rawState });
+  return json({ ok: true, authorization_url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` });
+}
+
+async function handleCalendarCallback(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const rawState = url.searchParams.get("state") || "";
+  const stateHash = rawState ? await hashValue(rawState) : "";
+  const { data: oauthState } = await server.from("google_calendar_oauth_states").select("id,traveler_id,return_to").eq("state_hash", stateHash).gt("expires_at", new Date().toISOString()).maybeSingle();
+  const fallback = safeCalendarReturnTo(oauthState?.return_to);
+  if (url.searchParams.get("error")) return calendarRedirect(fallback, { calendar: "error", reason: "Google authorization was cancelled." });
+  if (!oauthState || !url.searchParams.get("code")) return calendarRedirect(fallback, { calendar: "error", reason: "The Google authorization response was not valid." });
+  await server.from("google_calendar_oauth_states").delete().eq("id", oauthState.id);
+  const config = googleCalendarConfig();
+  try {
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code: url.searchParams.get("code") || "", client_id: config.clientId, client_secret: config.clientSecret, redirect_uri: config.redirectUri, grant_type: "authorization_code" }) });
+    if (!tokenResponse.ok) return calendarRedirect(fallback, { calendar: "error", reason: "Google did not return an authorization token." });
+    const token = await tokenResponse.json();
+    const { data: previous } = await server.from("google_calendar_connections").select("refresh_token,google_account_sub").eq("traveler_id", oauthState.traveler_id).maybeSingle();
+    const refreshToken = String(token.refresh_token || previous?.refresh_token || "");
+    if (!refreshToken) return calendarRedirect(fallback, { calendar: "error", reason: "Google did not grant offline calendar access. Try connecting again." });
+    const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: `Bearer ${String(token.access_token || "")}` } });
+    const profile = profileResponse.ok ? await profileResponse.json() : {};
+    const accountSub = String(profile.sub || "");
+    if (previous?.google_account_sub && accountSub && previous.google_account_sub !== accountSub) await server.from("google_calendar_event_links").delete().eq("traveler_id", oauthState.traveler_id);
+    const { error } = await server.from("google_calendar_connections").upsert({ traveler_id: oauthState.traveler_id, google_account_email: String(profile.email || "Google account"), google_account_sub: accountSub || null, refresh_token: refreshToken, scope: String(token.scope || "https://www.googleapis.com/auth/calendar.events"), calendar_id: "primary", updated_at: new Date().toISOString() }, { onConflict: "traveler_id" });
+    if (error) return calendarRedirect(fallback, { calendar: "error", reason: "TripSync could not save the Google Calendar connection." });
+    return calendarRedirect(fallback, { calendar: "connected" });
+  } catch (_) {
+    return calendarRedirect(fallback, { calendar: "error", reason: "TripSync could not finish the Google Calendar connection." });
+  }
+}
+
+async function calendarConnection(userId: string) {
+  const { data, error } = await server.from("google_calendar_connections").select("traveler_id,google_account_email,google_account_sub,refresh_token,scope,calendar_id,connected_at,updated_at,last_synced_at").eq("traveler_id", userId).maybeSingle();
+  if (error) throw new Error("Could not read the Google Calendar connection.");
+  return data;
+}
+
+async function googleAccessToken(connection: Record<string, unknown>): Promise<string> {
+  const config = googleCalendarConfig();
+  const response = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: config.clientId, client_secret: config.clientSecret, refresh_token: String(connection.refresh_token), grant_type: "refresh_token" }) });
+  if (!response.ok) throw new Error("Google Calendar authorization expired. Disconnect and connect the account again.");
+  const token = await response.json();
+  return String(token.access_token || "");
+}
+
+async function googleCalendarFetch(connection: Record<string, unknown>, path: string, init: RequestInit = {}): Promise<Response> {
+  const accessToken = await googleAccessToken(connection);
+  const headers = new Headers(init.headers || {}); headers.set("Authorization", `Bearer ${accessToken}`); headers.set("Content-Type", "application/json");
+  const response = await fetch(`https://www.googleapis.com/calendar/v3${path}`, { ...init, headers });
+  if (response.status === 401) throw new Error("Google Calendar authorization expired. Disconnect and connect the account again.");
+  return response;
+}
+
+function normalizedGoogleEvent(event: Record<string, unknown>): Record<string, unknown> {
+  const extended = (event.extendedProperties || {}) as Record<string, unknown>;
+  const privateProperties = (extended.private || {}) as Record<string, unknown>;
+  return { id: event.id, etag: event.etag, summary: event.summary || "Untitled event", description: event.description || "", location: event.location || "", status: event.status || "confirmed", start: event.start || {}, end: event.end || {}, htmlLink: event.htmlLink || "", category: privateProperties.tripsync_category || "other", tripId: privateProperties.tripsync_trip_id || null, itemKey: privateProperties.tripsync_item_key || null, source: "google" };
+}
+
+function validCalendarPart(part: unknown): CalendarDatePart {
+  if (!part || typeof part !== "object") throw new Error("Calendar events need a start and end.");
+  const value = part as CalendarDatePart;
+  if (!value.date && !value.dateTime) throw new Error("Calendar events need a start and end.");
+  return value.date ? { date: String(value.date) } : { dateTime: String(value.dateTime), timeZone: value.timeZone ? String(value.timeZone) : undefined };
+}
+
+function safeCalendarEvent(input: unknown): CalendarEventInput {
+  if (!input || typeof input !== "object") throw new Error("Calendar event details are missing.");
+  const value = input as CalendarEventInput;
+  const summary = String(value.summary || "").trim();
+  if (!summary || summary.length > 180) throw new Error("Calendar event names must be between 1 and 180 characters.");
+  return { summary, description: String(value.description || "").slice(0, 4000), location: String(value.location || "").slice(0, 500), category: String(value.category || "other").slice(0, 40), item_key: String(value.item_key || "").slice(0, 220), start: validCalendarPart(value.start), end: validCalendarPart(value.end) };
+}
+
+async function calendarApproval(userId: string, tripId: string, decisionKey: string): Promise<boolean> {
+  const { data } = await server.from("human_decisions").select("id").eq("trip_id", tripId).eq("decision_type", "calendar").eq("decision_key", decisionKey).eq("decision", "approved").eq("decided_by", userId).maybeSingle();
+  return Boolean(data);
+}
+
+async function ownsTrip(userId: string, tripId: string): Promise<boolean> {
+  const { data } = await server.from("trip_requests").select("id").eq("id", tripId).eq("traveler_id", userId).maybeSingle();
+  return Boolean(data);
+}
+
+async function reserveCalendarLink(userId: string, tripId: string, itemKey: string, event: CalendarEventInput) {
+  const { data: existing } = await server.from("google_calendar_event_links").select("*").eq("traveler_id", userId).eq("trip_id", tripId).eq("item_key", itemKey).maybeSingle();
+  if (existing) return { existing, reserved: false };
+  const { data, error } = await server.from("google_calendar_event_links").insert({ traveler_id: userId, trip_id: tripId, item_key: itemKey, category: event.category || "other", title: event.summary, event_payload: event, status: "pending" }).select("*").single();
+  if (error?.code === "23505") {
+    const { data: duplicate } = await server.from("google_calendar_event_links").select("*").eq("traveler_id", userId).eq("trip_id", tripId).eq("item_key", itemKey).maybeSingle();
+    return { existing: duplicate, reserved: false };
+  }
+  if (error) throw new Error("Could not reserve this event without creating a duplicate.");
+  return { existing: data, reserved: true };
+}
+
+async function createCalendarEvent(userId: string, tripId: string, itemKey: string, eventInput: unknown, connection: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const event = safeCalendarEvent(eventInput); const reservation = await reserveCalendarLink(userId, tripId, itemKey, event);
+  if (!reservation.reserved && reservation.existing?.status === "active") return { created: false, duplicate: true, event_id: reservation.existing.google_event_id, item_key: itemKey };
+  if (!reservation.reserved && reservation.existing?.status === "pending") return { created: false, pending: true, item_key: itemKey };
+  const calendarId = encodeURIComponent(String(connection.calendar_id || "primary"));
+  const googleEvent = { summary: event.summary, description: event.description, location: event.location, start: event.start, end: event.end, extendedProperties: { private: { tripsync: "true", tripsync_trip_id: tripId, tripsync_item_key: itemKey, tripsync_category: event.category || "other" } } };
+  const response = await googleCalendarFetch(connection, `/calendars/${calendarId}/events?sendUpdates=none`, { method: "POST", body: JSON.stringify(googleEvent) });
+  if (!response.ok) { await server.from("google_calendar_event_links").delete().eq("id", reservation.existing.id); throw new Error("Google Calendar did not create the event."); }
+  const created = await response.json();
+  await server.from("google_calendar_event_links").update({ google_event_id: created.id, google_event_etag: created.etag || null, status: "active", event_payload: event, updated_at: new Date().toISOString() }).eq("id", reservation.existing.id);
+  return { created: true, duplicate: false, item_key: itemKey, event: normalizedGoogleEvent(created) };
+}
+
+async function handleCalendarStatus(request: Request): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const connection = await calendarConnection(user.id); return json({ ok: true, connected: Boolean(connection), account: connection?.google_account_email || null, calendar_id: connection?.calendar_id || null, connected_at: connection?.connected_at || null, last_synced_at: connection?.last_synced_at || null });
+}
+
+async function handleCalendarEvents(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const connection = await calendarConnection(user.id); if (!connection) return json({ ok: false, status: "not_connected", message: "Connect Google Calendar before loading events." }, 409);
+  const start = String(body.time_min || new Date(Date.now() - 30 * 86400000).toISOString()); const end = String(body.time_max || new Date(Date.now() + 365 * 86400000).toISOString()); const params = new URLSearchParams({ singleEvents: "true", orderBy: "startTime", showDeleted: "false", maxResults: "250", timeMin: start, timeMax: end });
+  const response = await googleCalendarFetch(connection, `/calendars/${encodeURIComponent(String(connection.calendar_id || "primary"))}/events?${params.toString()}`);
+  if (!response.ok) return json({ ok: false, status: "google_error", message: "Google Calendar could not return events." }, response.status);
+  const result = await response.json(); await server.from("google_calendar_connections").update({ last_synced_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("traveler_id", user.id); return json({ ok: true, events: (result.items || []).map(normalizedGoogleEvent), time_min: start, time_max: end });
+}
+
+async function handleCalendarInsert(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const tripId = String(body.trip_id || ""); const itemKey = String(body.item_key || ""); const decisionKey = String(body.decision_key || `add:${itemKey}`); if (!tripId || !itemKey || !await ownsTrip(user.id, tripId)) return json({ ok: false, status: "invalid", message: "This calendar item is not attached to the signed-in traveler’s trip." }, 400); if (!await calendarApproval(user.id, tripId, decisionKey)) return json({ ok: false, status: "approval_required", message: "Traveler approval is required before writing to Google Calendar." }, 403);
+  const connection = await calendarConnection(user.id); if (!connection) return json({ ok: false, status: "not_connected", message: "Connect Google Calendar before adding events." }, 409);
+  try { return json({ ok: true, ...(await createCalendarEvent(user.id, tripId, itemKey, body.event, connection)) }); } catch (error) { return json({ ok: false, status: "error", message: error instanceof Error ? error.message : "Could not add the event." }, 500); }
+}
+
+async function handleCalendarBatch(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const tripId = String(body.trip_id || ""); const decisionKey = String(body.decision_key || `batch:${tripId}`); if (!tripId || !await ownsTrip(user.id, tripId)) return json({ ok: false, status: "invalid", message: "This trip is not owned by the signed-in traveler." }, 400); if (!await calendarApproval(user.id, tripId, decisionKey)) return json({ ok: false, status: "approval_required", message: "Traveler approval is required before writing to Google Calendar." }, 403);
+  const connection = await calendarConnection(user.id); if (!connection) return json({ ok: false, status: "not_connected", message: "Connect Google Calendar before adding events." }, 409);
+  const events = Array.isArray(body.events) ? body.events : []; const results: Record<string, unknown>[] = []; for (const value of events) { const item = value as Record<string, unknown>; const itemKey = String(item.item_key || ""); if (!itemKey) continue; try { results.push(await createCalendarEvent(user.id, tripId, itemKey, item.event, connection)); } catch (error) { results.push({ item_key: itemKey, created: false, error: error instanceof Error ? error.message : "Could not add this event." }); } } return json({ ok: true, results });
+}
+
+async function handleCalendarUpdate(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const googleEventId = String(body.google_event_id || ""); const { data: link } = await server.from("google_calendar_event_links").select("*").eq("traveler_id", user.id).eq("google_event_id", googleEventId).maybeSingle(); if (!link) return json({ ok: false, status: "not_found", message: "TripSync can only edit events it created." }, 404);
+  const decisionKey = String(body.decision_key || `edit:${googleEventId}`); if (!await calendarApproval(user.id, link.trip_id, decisionKey)) return json({ ok: false, status: "approval_required", message: "Traveler confirmation is required before editing Google Calendar." }, 403); const connection = await calendarConnection(user.id); if (!connection) return json({ ok: false, status: "not_connected", message: "Connect Google Calendar before editing events." }, 409);
+  try { const event = safeCalendarEvent(body.event); const response = await googleCalendarFetch(connection, `/calendars/${encodeURIComponent(String(connection.calendar_id || "primary"))}/events/${encodeURIComponent(googleEventId)}`, { method: "PUT", body: JSON.stringify({ summary: event.summary, description: event.description, location: event.location, start: event.start, end: event.end, extendedProperties: { private: { tripsync: "true", tripsync_trip_id: link.trip_id, tripsync_item_key: link.item_key, tripsync_category: event.category || link.category } } }) }); if (!response.ok) return json({ ok: false, status: "google_error", message: "Google Calendar did not update the event." }, response.status); const updated = await response.json(); await server.from("google_calendar_event_links").update({ title: event.summary, category: event.category || link.category, event_payload: event, google_event_etag: updated.etag || null, updated_at: new Date().toISOString() }).eq("id", link.id); return json({ ok: true, event: normalizedGoogleEvent(updated) }); } catch (error) { return json({ ok: false, status: "error", message: error instanceof Error ? error.message : "Could not update the event." }, 500); }
+}
+
+async function handleCalendarDelete(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401);
+  const googleEventId = String(body.google_event_id || ""); const { data: link } = await server.from("google_calendar_event_links").select("*").eq("traveler_id", user.id).eq("google_event_id", googleEventId).maybeSingle(); if (!link) return json({ ok: false, status: "not_found", message: "TripSync can only delete events it created." }, 404);
+  const decisionKey = String(body.decision_key || `delete:${googleEventId}`); if (!await calendarApproval(user.id, link.trip_id, decisionKey)) return json({ ok: false, status: "approval_required", message: "Traveler confirmation is required before deleting a Google Calendar event." }, 403); const connection = await calendarConnection(user.id); if (!connection) return json({ ok: false, status: "not_connected", message: "Connect Google Calendar before deleting events." }, 409);
+  try { const response = await googleCalendarFetch(connection, `/calendars/${encodeURIComponent(String(connection.calendar_id || "primary"))}/events/${encodeURIComponent(googleEventId)}`, { method: "DELETE" }); if (!response.ok && response.status !== 410 && response.status !== 404) return json({ ok: false, status: "google_error", message: "Google Calendar did not delete the event." }, response.status); await server.from("google_calendar_event_links").update({ status: "deleted", updated_at: new Date().toISOString() }).eq("id", link.id); return json({ ok: true, deleted: true, google_event_id: googleEventId }); } catch (error) { return json({ ok: false, status: "error", message: error instanceof Error ? error.message : "Could not delete the event." }, 500); }
+}
+
+async function handleCalendarDisconnect(request: Request): Promise<Response> {
+  const user = await signedInUser(request); if (!user) return json({ ok: false, status: "unauthorized", message: "Sign in to TripSync first." }, 401); const connection = await calendarConnection(user.id); if (!connection) return json({ ok: true, connected: false });
+  try { await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(String(connection.refresh_token))}`, { method: "POST" }); } catch (_) { /* Local disconnect still removes TripSync's stored token. */ }
+  await server.from("google_calendar_connections").delete().eq("traveler_id", user.id); await server.from("google_calendar_event_links").delete().eq("traveler_id", user.id); return json({ ok: true, connected: false });
+}
+
+async function handleCalendarAction(request: Request, body: Record<string, unknown>): Promise<Response> {
+  const action = String(body.action || "");
+  if (action === "calendar_connect_url") return handleCalendarConnectUrl(request, body);
+  if (action === "calendar_status") return handleCalendarStatus(request);
+  if (action === "calendar_events") return handleCalendarEvents(request, body);
+  if (action === "calendar_insert") return handleCalendarInsert(request, body);
+  if (action === "calendar_insert_batch") return handleCalendarBatch(request, body);
+  if (action === "calendar_update") return handleCalendarUpdate(request, body);
+  if (action === "calendar_delete") return handleCalendarDelete(request, body);
+  if (action === "calendar_disconnect") return handleCalendarDisconnect(request);
+  return json({ ok: false, status: "invalid", message: "Unknown Google Calendar action." }, 400);
+}
+
 async function settings(): Promise<Record<string, unknown>> {
   const { data } = await server.from("agent_settings").select("key,value");
   return Object.fromEntries((data || []).map((row) => [row.key, row.value]));
@@ -424,10 +647,14 @@ async function handleDecision(request: Request, body: Record<string, unknown>) {
 Deno.serve(async (request) => {
   try {
     if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-    if (request.method === "GET") return json({ ok: true, ready: Boolean(supabaseUrl && serverKey), message: "TripSync agent is ready for a planning request.", statuses: ["completed", "held", "paused", "invalid", "rejected", "error"] });
+    if (request.method === "GET") {
+      if (new URL(request.url).searchParams.get("calendar") === "callback") return await handleCalendarCallback(request);
+      return json({ ok: true, ready: Boolean(supabaseUrl && serverKey), message: "TripSync agent is ready for a planning request.", statuses: ["completed", "held", "paused", "invalid", "rejected", "error"] });
+    }
     if (request.method !== "POST") return json({ ok: false, status: "invalid", reasons: ["Only GET, POST, and OPTIONS are supported."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 405);
     const body = await request.json();
     if (String(body.action || "plan") === "plan") return await handlePlan(request, body);
+    if (String(body.action || "").startsWith("calendar_")) return await handleCalendarAction(request, body);
     return await handleDecision(request, body);
   } catch (error) {
     return json({ ok: false, status: "error", reasons: [error instanceof Error ? error.message : "Unexpected agent error."], dry_run: false, ms: 0, usage: { model: "none", input_tokens: 0, output_tokens: 0 } }, 500);

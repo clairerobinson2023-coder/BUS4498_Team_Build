@@ -123,7 +123,22 @@
       </section>
 
       <section id="calendar-panel" class="panel calendar-panel" aria-labelledby="calendar-heading" hidden>
-        <div class="panel-heading"><div><p class="eyebrow">Your calendar, your call</p><h2 id="calendar-heading">Add trip details to Google Calendar</h2><p class="section-copy">Choose a flight, stay, or restaurant to open a pre-filled Google Calendar event. Google will show the event draft before anything is saved.</p></div><span class="count-badge">Google Calendar</span></div>
+        <div class="panel-heading calendar-heading"><div><p class="eyebrow">Your calendar, your call</p><h2 id="calendar-heading">Plan alongside Google Calendar</h2><p class="section-copy">Connect your account to sync approved flights, stays, activities, transportation, and meals. TripSync asks before it writes, edits, or deletes anything.</p></div><span id="calendar-connection-status" class="status-pill status-paused">Not connected</span></div>
+        <div class="calendar-connection-bar"><div><strong id="calendar-account">Connect your Google account</strong><span id="calendar-connection-copy" class="small-note">Your Google password stays with Google. TripSync receives only the Calendar permission you approve.</span></div><div class="button-row"><button id="calendar-connect-button" class="primary-button" type="button">Connect Google Calendar</button><button id="calendar-disconnect-button" class="text-button danger-button" type="button" hidden>Disconnect</button></div></div>
+        <div id="calendar-alert" class="alert" role="status" aria-live="polite" hidden></div>
+        <div id="calendar-sync-controls" hidden>
+          <div class="calendar-toolbar"><div class="button-row"><button id="calendar-add-trip-button" class="primary-button" type="button">Add Entire Trip to Calendar</button><button id="calendar-refresh-button" class="secondary-button" type="button">Refresh events</button><button id="calendar-new-event-button" class="text-button" type="button">Create travel event</button></div><div class="calendar-view-switch" role="group" aria-label="Calendar view"><button class="calendar-view-button is-selected" data-calendar-view="month" type="button">Month</button><button class="calendar-view-button" data-calendar-view="week" type="button">Week</button><button class="calendar-view-button" data-calendar-view="day" type="button">Day</button></div></div>
+          <div class="calendar-date-bar"><button id="calendar-previous-button" class="text-button" type="button" aria-label="Previous calendar period">Previous</button><strong id="calendar-range-label">Trip calendar</strong><button id="calendar-next-button" class="text-button" type="button" aria-label="Next calendar period">Next</button></div>
+          <div id="calendar-view" class="calendar-view" aria-live="polite"></div>
+          <aside id="calendar-event-detail" class="calendar-event-detail" hidden></aside>
+          <form id="calendar-event-form" class="calendar-event-form" hidden>
+            <div class="section-heading"><div><p class="eyebrow">Traveler-created event</p><h3 id="calendar-event-form-heading">Create a travel event</h3></div><button id="calendar-cancel-form-button" class="text-button" type="button">Cancel</button></div>
+            <div class="field-grid"><label>Event name<input name="summary" maxlength="180" required placeholder="Museum reservation" /></label><label>Category<select name="category"><option value="activity">Activity</option><option value="flight">Flight</option><option value="lodging">Hotel</option><option value="restaurant">Dining</option><option value="transportation">Transportation</option><option value="other">Other</option></select></label><label>Start date and time<input name="start" type="datetime-local" required /></label><label>End date and time<input name="end" type="datetime-local" required /></label></div>
+            <div class="field-grid"><label>Location or address<input name="location" maxlength="500" placeholder="123 Main Street" /></label><label>Notes<textarea name="description" rows="2" maxlength="4000" placeholder="Reservation number, confirmation notes, or reminders"></textarea></label></div>
+            <button class="primary-button" type="submit">Save to Google Calendar</button>
+          </form>
+        </div>
+        <div class="calendar-options-heading"><div><p class="eyebrow">Trip options</p><h3>Sync a selected plan item</h3></div><span class="small-note">Each item asks for traveler confirmation</span></div>
         <div id="calendar-options" class="calendar-options"></div>
       </section>
 
@@ -156,8 +171,8 @@
       <footer class="footer"><span>TripSync Travel Planning Agent</span><span>Demo data only. Verify live prices before booking elsewhere.</span></footer>
     </main>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
-    <script src="config.js?v=20261210-google-calendar"></script>
+    <script src="config.js?v=20261210-google-calendar-api"></script>
     <script src="app.js"></script>
-    <script src="brief-app.js?v=20261210-google-calendar"></script>
+    <script src="brief-app.js?v=20261210-google-calendar-api"></script>
   </body>
 </html>
