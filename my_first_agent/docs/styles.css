@@ -492,6 +492,8 @@ body { background:#f7f3eb; color:#252b27; }
 .itinerary-block-meta,.itinerary-block p,.day-note { color:var(--color-muted); font-size:12px; }
 .itinerary-block p { margin:2px 0 0; }
 .itinerary-rating,.place-review { color:#8d6a32; font-size:11px; font-weight:700; }
+.budget-breakdown { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 16px; margin-top:12px; padding-top:11px; border-top:1px solid var(--color-border); }
+.budget-breakdown-item { color:var(--color-muted); font-size:12px; }
 .place-address { margin:0 0 8px; color:var(--color-muted); font-size:12px; }
 .day-note { margin:10px 0 0; }
 .flight-schedule { display:grid; gap:7px; margin:5px 0 11px; padding:10px; border:1px solid var(--color-border); background:color-mix(in srgb,var(--color-primary) 4%,var(--color-surface)); }

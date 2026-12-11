@@ -552,8 +552,25 @@ function tripDates(trip: Trip): string[] {
   return Array.from({ length: count }, (_, index) => { const date = new Date(start); date.setUTCDate(start.getUTCDate() + index); return date.toISOString().slice(0, 10); });
 }
 
+function estimateTripCost(trip: Trip, options: Option[]) {
+  const selected = Object.fromEntries(optionCategories.map((category) => [category, options.find((option) => option.category === category)])) as Record<string, Option | undefined>;
+  const travelers = Math.max(1, Number(trip.travelers || 1));
+  const days = Math.max(1, tripDates(trip).length);
+  const nights = Math.max(0, days - 1);
+  const breakdown = {
+    flight: Number(selected.flight?.estimated_price || 0) * travelers,
+    lodging: Number(selected.lodging?.estimated_price || 0) * nights,
+    transportation: Number(selected.transportation?.estimated_price || 0),
+    food: Number(selected.restaurant?.estimated_price || 0) * travelers * days * 3,
+    activities: Number(selected.attraction?.estimated_price || 0) * travelers,
+  };
+  const total = Object.values(breakdown).reduce((sum, value) => sum + value, 0);
+  return { ...breakdown, total, travelers, days, nights };
+}
+
 function draftItinerary(trip: Trip, options: Option[], judgment: string) {
-  const total = options.reduce((sum, option) => sum + Number(option.estimated_price || 0), 0);
+  const breakdown = estimateTripCost(trip, options);
+  const total = breakdown.total;
   const overBudget = total > Number(trip.budget || 0);
   const activities = options.filter((option) => option.category === "attraction");
   const restaurants = options.filter((option) => option.category === "restaurant");
@@ -563,7 +580,7 @@ function draftItinerary(trip: Trip, options: Option[], judgment: string) {
     const restaurant = restaurants[index % Math.max(restaurants.length, 1)];
     return { day: `Day ${index + 1}`, date, title: `${index === 0 ? "Arrive and explore" : "Explore"}: ${activity?.name || "Neighborhood discovery block"}`, detail: activity?.availability_note || "Timing requires traveler review.", activity: { name: activity?.name || "Neighborhood discovery block", time: index === 0 ? "2:00 PM" : "10:00 AM", location: activity?.payload?.address || trip.destination || "Destination", detail: activity?.name ? "Confirm timing and admission before the day begins." : "Choose a nearby attraction after the traveler reviews options.", rating: activity?.payload?.rating || null, reviewCount: activity?.payload?.review_count || null, provider: activity?.provider || "google_places" }, restaurant: { name: restaurant?.name || "Local restaurant to confirm", meal: "Dinner", time: "7:00 PM", location: restaurant?.payload?.address || trip.destination || "Destination", detail: restaurant?.name ? "Confirm hours, menu pricing, and any reservation requirement." : "Choose a nearby restaurant after reviewing current hours.", rating: restaurant?.payload?.rating || null, reviewCount: restaurant?.payload?.review_count || null, provider: restaurant?.provider || "google_places" } };
   });
-  return { total, overBudget, rows, judgment, status: "held" };
+  return { total, overBudget, breakdown, rows, judgment, status: "held" };
 }
 
 async function relevantLessons(topic: string): Promise<string[]> {
