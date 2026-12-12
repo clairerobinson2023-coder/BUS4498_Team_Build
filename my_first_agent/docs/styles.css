@@ -84,6 +84,9 @@ textarea { resize:vertical; }
 .memory-list div { display:grid; gap:1px; padding:11px 12px; border-radius:11px; background:#f5f9fb; color:var(--muted); font-size:12px; }
 .memory-key { color:var(--ink); font-size:13px; font-weight:800; }
 .memory-icon { color:var(--blue); font-size:23px; }
+.demo-reset { display:grid; gap:7px; margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+.demo-reset .secondary-button { justify-self:start; }
+.demo-reset span { color:var(--muted); font-size:11px; }
 .footer { display:flex; justify-content:space-between; gap:15px; padding:26px 3px 10px; color:var(--muted); font-size:12px; }
 .topbar-nav .is-current { color:var(--blue); font-weight:800; }
 .efficiency-hero { display:flex; align-items:flex-end; justify-content:space-between; gap:32px; margin-bottom:24px; }
