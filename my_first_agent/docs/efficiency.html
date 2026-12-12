@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="TripSync before-and-after efficiency evidence." />
+    <title>TripSync | Efficiency evidence</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="index.html" aria-label="TripSync home"><span class="brand-mark">TS</span><span>TripSync</span></a>
+      <nav class="topbar-nav" aria-label="Primary navigation"><a href="index.html#planner-section">Plan</a><a href="index.html#dashboard-section">Explore</a><a href="index.html#auth-panel">Sign in</a><a href="index.html#memory-section">Memory</a><a class="is-current" href="efficiency.html" aria-current="page">Efficiency</a></nav>
+      <div class="topbar-meta"><span class="badge badge-live">Build evidence</span><span class="owner-label">Human-led planning</span></div>
+    </header>
+
+    <main class="page-shell efficiency-page">
+      <section class="efficiency-hero">
+        <div>
+          <p class="eyebrow">Bonus evidence</p>
+          <h1>Before and after, with numbers.</h1>
+          <p class="hero-copy">Use this private browser-only worksheet to show whether saved-result reuse makes TripSync faster or cheaper for the same travel-planning case.</p>
+        </div>
+        <div class="hero-note"><span class="note-dot"></span><span><strong>No invented results.</strong> Enter measurements from the same test case.</span></div>
+      </section>
+
+      <section class="efficiency-grid" aria-label="Efficiency measurement worksheet">
+        <article class="panel">
+          <div class="panel-heading"><div><p class="eyebrow">01 · Record the run</p><h2>Before and after measurements</h2><p class="section-copy">Record the original process and the current TripSync process using the same destination, dates, travelers, and categories.</p></div><span class="count-badge">Worksheet</span></div>
+          <form id="efficiency-form" class="efficiency-form">
+            <div class="efficiency-column"><h3>Before saved-result reuse</h3><label>Planning time (seconds)<input name="beforeSeconds" type="number" min="0" step="0.1" placeholder="Example: 900" /></label><label>Provider searches<input name="beforeCalls" type="number" min="0" step="1" placeholder="Example: 5" /></label><label>Estimated cost (USD)<input name="beforeCost" type="number" min="0" step="0.01" placeholder="Optional" /></label></div>
+            <div class="efficiency-column"><h3>After saved-result reuse</h3><label>Planning time (seconds)<input name="afterSeconds" type="number" min="0" step="0.1" placeholder="Example: 180" /></label><label>Provider searches<input name="afterCalls" type="number" min="0" step="1" placeholder="Example: 1" /></label><label>Estimated cost (USD)<input name="afterCost" type="number" min="0" step="0.01" placeholder="Optional" /></label></div>
+            <label class="efficiency-case">Test case used<textarea name="testCase" rows="2" placeholder="Example: Seattle to Vancouver, June 12–15, 2 travelers, $1,800 budget."></textarea></label>
+            <div class="button-row efficiency-form-actions"><button class="primary-button" type="submit">Calculate improvement</button><button id="efficiency-reset" class="text-button" type="button">Clear measurements</button></div>
+          </form>
+          <div id="efficiency-result" class="efficiency-result" aria-live="polite"><strong>Enter measurements to calculate the change.</strong><span>Results stay in this browser and are not sent to TripSync.</span></div>
+        </article>
+
+        <aside class="panel efficiency-explainer">
+          <p class="eyebrow">02 · What changed</p>
+          <h2>Saved results reduce repeat work</h2>
+          <p>TripSync checks current option snapshots first. It only calls SerpApi, Duffel test mode, Google Places, Yelp, or sample data when a category is missing or expired.</p>
+          <div class="efficiency-proof"><span class="efficiency-proof-icon">↺</span><div><strong>Reuse before refresh</strong><span>Fresh results are reused instead of searched again.</span></div></div>
+          <div class="efficiency-proof"><span class="efficiency-proof-icon">⏱</span><div><strong>Measured runtime</strong><span>The agent response includes milliseconds and token usage.</span></div></div>
+          <div class="efficiency-proof"><span class="efficiency-proof-icon">✦</span><div><strong>Same case, fair comparison</strong><span>Compare identical trip inputs before and after the change.</span></div></div>
+        </aside>
+      </section>
+
+      <section class="panel efficiency-guide">
+        <div class="panel-heading"><div><p class="eyebrow">03 · Demonstration guide</p><h2>How to collect defensible numbers</h2></div><span class="status-pill status-held">Evidence required</span></div>
+        <div class="efficiency-steps"><div><span>1</span><strong>Choose one test case</strong><p>Use the same N1 case from the handoff file.</p></div><div><span>2</span><strong>Measure the baseline</strong><p>Time manual research or the pre-reuse workflow with a stopwatch.</p></div><div><span>3</span><strong>Run TripSync</strong><p>Record the response time, provider calls, and any token-based cost.</p></div><div><span>4</span><strong>Show the difference</strong><p>Report seconds saved, calls avoided, and cost saved if available.</p></div></div>
+        <p class="small-note">The report is strongest when the numbers are dated, repeatable, and based on the same trip request. Do not use sample data as confirmed live-provider savings.</p>
+      </section>
+
+      <footer class="footer"><span>TripSync Travel Planning Agent</span><a class="text-button" href="index.html">Return to the travel planner</a></footer>
+    </main>
+    <script src="efficiency.js"></script>
+  </body>
+</html>
